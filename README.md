@@ -45,7 +45,13 @@ A full diagram is added in Phase 5.
 | `n8n/` | Exported automation workflows (Phase 3) |
 
 ## How to run
-*(Filled in at Phase 1.)*
+Needs Python 3.14. No paid services, Docker or accounts are needed for Phases 0–2.
+```bash
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt     # Windows (macOS/Linux: .venv/bin/python)
+.venv\Scripts\python -m pytest -q                           # run the automated checks
+```
+*(Data generation and warehouse load commands are added in Phase 1.)*
 
 ## LIMITATIONS and assumptions
 - All merchants, contacts and transactions are **synthetic**. Patterns in the data come from rules written into the generator (see `docs/data-generation-rules.md`), so any analysis partly "rediscovers" those rules.

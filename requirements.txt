@@ -1,1 +1,5 @@
-# Pinned after a successful install on Python 3.14 (see docs/decision-log.md)
+# Pinned after a successful install on Python 3.14.5 / Windows (2026-12-12)
+duckdb==2.0.1
+pandas==3.1.2
+numpy==2.5.5
+pytest==9.2.0
