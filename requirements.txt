@@ -1,0 +1,1 @@
+# Pinned after a successful install on Python 3.14 (see docs/decision-log.md)
