@@ -16,6 +16,12 @@ This project builds the engine a merchant growth team would use to:
 5. **Feed friction patterns back** to Product, Risk, Onboarding and Operations.
 6. **Keep humans in charge** of complex merchants, pricing exceptions and risk flags, through an escalation queue.
 
+**Terms used here:**
+- **GMV:** the card payment volume a merchant processes each month.
+- **Activation:** a merchant's first live transaction.
+- **Cohort:** merchants grouped by the month they reached a stage.
+- **Enrichment:** adding facts to a lead (simulated here).
+
 **Status:** Phase 0 (setup and spec) is complete. See [docs/spec.md](docs/spec.md).
 
 ## Architecture (overview)

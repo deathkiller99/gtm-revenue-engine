@@ -72,7 +72,7 @@ Each stalled merchant carries a **blocker**, and each blocker has an owning team
 8. What sits in the **human escalation queue** right now, and why?
 
 **Metric definitions** (assumptions are documented in config):
-- *Qualification-to-live conversion* = merchants live ÷ merchants qualified, by cohort.
+- *Qualification-to-live conversion* = merchants live ÷ merchants qualified, by cohort (the month they qualified; see Glossary), and cut by segment.
 - *Time to first transaction* = days from signed to first transaction.
 - *Cost per active merchant* = channel spend ÷ merchants that went live.
 - *Incremental GMV* = processing volume from activations the engine recovered, compared with a manual baseline. This is a **simulated scenario**, built in Phase 4.
@@ -87,7 +87,14 @@ Each stalled merchant carries a **blocker**, and each blocker has an owning team
 | 4 Experiments and insights | Simulated message test and engine-versus-manual comparison, both labelled as simulated; friction insight report for Product, Risk, Onboarding and Ops |
 | 5 Packaging | CI, architecture diagram, decision log, 2-minute demo script, one-page write-up (problem, workflow, impact, where humans decide) |
 
-## 7. Out of scope
+## 7. Glossary
+- **GMV (gross merchandise value):** the total value of card payments a merchant processes through the acquirer in a month. Some payments firms call it TPV (total payment volume). Acquirer revenue ≈ GMV × net margin. For example, AED 2M × 0.5% ≈ AED 10k a month.
+- **Cohort:** merchants that reached the same stage in the same month, for example "qualified in March 2026". It is **not** a segment. Cohorts compare like with like over time, so recent merchants that haven't had time to go live are not judged against older ones. Segments (vertical, source, GMV band) are a separate cut, and the two can be combined.
+- **Enrichment:** adding facts a lead didn't arrive with, such as branches, website or online checkout, estimated volume, current provider and trade licence status. Real teams buy this from data providers. Here it is a **simulated enrichment step** and is labelled as such.
+- **Pipeline size:** 1,500 is the number of **leads over 23 months** (about 65 a month), not customers. About 10–15% are expected to reach live (≈150–220 merchants). That is enough for each vertical, channel and GMV band to have meaningful conversion rates.
+- **Activation:** a merchant's first live transaction. Revenue starts here, not at signature.
+
+## 8. Out of scope
 - real merchant data or real customer contact
 - paid enrichment or AI APIs
 - real WhatsApp messaging
