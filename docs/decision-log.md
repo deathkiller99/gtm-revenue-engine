@@ -28,3 +28,32 @@ Each entry records a decision, the options considered, the reason for the choice
 
 ### D-006 Python with a project-local environment
 - **Why:** Python fits data generation, SQL and Streamlit. Packages install into `.venv` inside the project, not system-wide, so they are easy to remove and safe to reproduce. Versions are pinned in `requirements.txt`.
+
+## Phase 1: synthetic merchant data (2026-12-12)
+
+### D-007 1,500 leads over 23 months, about 14% reaching live
+- **Why:** About 65 leads a month is a modest flow for a digital SME sales team. It still leaves enough merchants in every vertical, channel and GMV band for conversion rates to mean something. The result is 204 live merchants.
+- **Trade-off:** Fewer leads would feel more "startup", but each segment would hold only a handful of merchants and the rates would be noise.
+
+### D-008 Hidden blockers that leave evidence, not a "blocker" column
+- **Options:** (a) Write the true blocker straight into the deal record. (b) Keep the truth hidden and let each blocker leave a footprint in activity signals (days since contact, open KYC documents, pricing exception, integration tickets, risk review, settlement query), with the rep logging the real reason only 55% of the time.
+- **Chosen:** (b).
+- **Why:** With (a), "diagnosing the blocker" would just mean reading a column, which is not a real capability. With (b), Phase 2 has to diagnose from evidence, as a real ops analyst would, and its accuracy can be measured against the hidden truth.
+- **Trade-off:** More generator logic, and the diagnosis will never be 100% accurate. That is realistic, and it is what makes the human-in-the-loop design meaningful.
+
+### D-009 Raw layer keeps the mess; cleaning happens later
+- **Why:** Duplicates, "DXB" vs "Dubai" and blanks are what intake and CRM hygiene must fix. Cleaning them in the loader would hide the capability we want to show. The raw layer stores lead fields as text, exactly as received.
+- **Rule:** The loader rejects only rows that cannot be read safely (wrong column count, non-numeric or negative GMV, impossible dates). It **quarantines** them with a reason and never drops them silently.
+
+### D-010 Reconciliation as a hard gate
+- **Rule:** rows in file = rows loaded + rows rejected = the generator's manifest count, for every file. Each load writes a `raw.load_audit` row, and the loader exits with an error on any mismatch.
+- **Why:** Trustworthy reporting starts with proving that no data was lost. This is the same discipline a RevOps team applies to CRM-to-warehouse syncs.
+
+### D-011 Invented names from syllables
+- **Why:** Lists of real-sounding names (for example from a fake-data library) can collide with real UAE businesses. Roots made from syllables, such as "Velmora" or "Korvane", are clearly fictional. A test also fails if any well-known real payments or software brand appears in the data.
+
+### D-012 Hidden truth stored separately and never used as an input
+- **Why:** Later evaluations of the lead score and the blocker diagnosis need an answer key. It lives in a separate `truth` schema, and the rules in docs/data-generation-rules.md say what each later finding can honestly claim.
+
+### D-013 DuckDB 2.0 API change
+- **Found during setup:** DuckDB 2.x relations no longer have `fetchone()`. All code uses `connection.execute(...).fetchone()`, and the note is recorded in CLAUDE.md.
