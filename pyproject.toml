@@ -1,0 +1,9 @@
+[project]
+name = "gtm-revenue-engine"
+version = "0.1.0"
+description = "Merchant acquisition and activation engine for a fictional acquirer (synthetic data portfolio project)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
