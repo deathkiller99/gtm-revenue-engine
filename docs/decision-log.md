@@ -97,3 +97,39 @@ Each entry records a decision, the options considered, the reason for the choice
 - **Palette:** The validated reference palette (colour-blind safety checked with a validator script). One colour for single-series charts. Baselines are grey and the engine is highlighted. Every chart has a "Show the numbers" table.
 - **No dual-axis charts:** GMV and activations are shown as two stacked charts, not one chart with two scales.
 - **Labels:** "Synthetic data · fictional acquirer" appears on every page. The recovery slider is labelled *simulated scenario, not a result*.
+
+## Phase 3: automation (n8n and the CRM)
+
+### D-021 Run n8n locally with a normal install, not `npx` and not Docker
+- **Options:** Docker Desktop (the route n8n officially supports from version 3.0), `npx n8n` (nothing installed), or a normal npm install into the project.
+- **Tried first:** `npx n8n`, as agreed. It failed on Windows: npm could not delete files in its temporary cache (a file-locking error). Nothing else was installed.
+- **Chosen:** `npm install n8n@2.50.9` into `tools/n8n`, with all n8n data in `.n8n`. Both are git-ignored, and `scripts/n8n.py` repeats the setup in one command. No Docker, no system software, no cost.
+- **Trade-off:** n8n 3.0 drops npm installs, so the version is pinned. A real deployment would use Docker or n8n's hosted plan, and n8n only runs while this computer is on.
+
+### D-022 The CRM step has a mock and a real backend behind one interface
+- **Why:** The demo must not depend on an account being ready on Monday, and the rules must be testable without a network. Both modes use identical code up to the final write.
+- **How:** `CRM_MODE=mock` (default) writes to local tables clearly labelled as a mock. `CRM_MODE=hubspot` calls HubSpot with a private app token kept in `.env`.
+- **Honest status:** The HubSpot backend is written from HubSpot's documentation and tested only against a fake HTTP response. Scopes, the task-to-contact link id and the contact upsert call are unverified until a real account exists.
+
+### D-023 n8n schedules and routes, Python decides and writes
+- **Chosen:** n8n owns the trigger (web address or 07:00 timer), the branching and the run summary. The engine logic and the CRM writes sit behind a small local service built with the standard library.
+- **Why:** The scoring and stall rules are already tested Python, and rewriting them as n8n nodes would split the logic in two places. The HubSpot token also stays in one `.env` file instead of inside n8n's credential store.
+- **Trade-off:** n8n looks thinner than in many tutorials. A real team with no engineer might build more of the logic inside n8n, at the cost of tests.
+
+### D-024 A ledger makes reruns safe
+- **Problem:** A nightly job that creates a task for every stuck merchant would create the same tasks again every night.
+- **Chosen:** Every task is recorded in `ops.pushed_actions` under the key *merchant + task type + blocker*. A tool-generated task is created once. If a merchant's blocker changes, the key changes and a fresh task is created.
+- **Result:** First run, 50 tasks. Second run, 0. A test enforces it.
+
+### D-025 Only a demo subset goes to a free CRM
+- **Why:** HubSpot free allows 1,000 contacts and 1,000 other records, and we have 1,500 synthetic leads. Pushing everything would also bury the real signal.
+- **Chosen:** All active stalls (40), the ten largest stale deals, and new leads that arrive through the web address.
+- **Also:** Only four custom contact properties (score, tier, blocker, GMV at stake). Third-party sources say free allows 10 in total. This is to be confirmed with HubSpot's Limits API once a token exists.
+
+### D-026 Message drafts need a human, and WhatsApp stays a mock
+- **Chosen:** Drafts are written from fixed templates (one per blocker) with no prices and no promised dates. Each starts as "awaiting approval". A person approves or rejects it in the dashboard, and even "approved" only writes to a local log. Stale deals get no outreach, only a confirm-or-close task first.
+- **Why:** Rules 5 and 7 of the project: WhatsApp Business needs an approved account, and an automated message to a merchant is outward-facing and hard to undo. The optional AI drafting step stays off.
+
+### D-027 Deviation from the plan: no separate "Workflow C"
+- **Plan said:** three workflows, with follow-up drafts as the third.
+- **Built:** drafts are written inside workflow B's push step, in the same transaction as the task, so a task can never exist without its draft (or the reverse). Two workflows instead of three.

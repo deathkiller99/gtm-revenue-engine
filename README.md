@@ -22,7 +22,7 @@ This project builds the engine a merchant growth team would use to:
 - **Cohort:** merchants grouped by the month they reached a stage.
 - **Enrichment:** adding facts to a lead (simulated here).
 
-**What it does today (Phase 2, the working demo):**
+**What it does today (Phases 2 and 3, the working demo):**
 
 | The engine… | Result on the synthetic data* | Compared with |
 |---|---|---|
@@ -32,18 +32,27 @@ This project builds the engine a merchant growth team would use to:
 | **Routes** each one to the owning team with a recommended action, and sends pricing exceptions, risk decisions, complex AED 5–10M merchants, expired licences and unclear cases to a **human escalation queue** | 16 decisions waiting for a person | — |
 | **Prioritises new leads** with a transparent points scorecard and a next best action | working the top 30% of leads reaches **53%** of the merchants who eventually go live | 25% first come, first served; 24% biggest merchant first |
 | **Reports the commercial funnel** | qualified → live 38% (mature cohorts), 18 days from signature to first transaction, AED 7,186 cost per active merchant | — |
+| **Acts on its answers (Phase 3, automation):** a new lead arriving at a web address is cleaned, enriched (simulated), scored and created as a CRM contact. Every morning, stuck merchants become **tasks in the right owner's queue** and a **follow-up message draft** is written for each, waiting for a person's approval | 50 tasks created in one run (11 decisions routed to the pricing desk, Risk or the sales manager; 29 fixable stalls; 10 stale deals to confirm or close) and 40 drafts awaiting approval. **A second run creates 0 duplicates** | — |
+
 
 \* Synthetic data, graded against hidden answers the engine never sees. These figures show that the method works. They are not market results. See [LIMITATIONS](#limitations-and-assumptions).
 
-**The dashboard has six tabs:**
+**The dashboard has seven tabs:**
 - **Overview**
 - **Funnel & channels**
 - **Activation recovery:** includes a recovery scenario slider, clearly labelled as a *simulated scenario*.
 - **Human escalation queue**
 - **Lead priority:** every scorecard point is shown in the open.
+- **Automation:** what was pushed to the CRM, tasks by owner, and the message drafts with **Approve / Reject** buttons. Labelled as a mock.
 - **Data quality**
 
-**Status:** Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
+**How the automation works, in plain words.** n8n is a free workflow tool, like a set of "if this, then that" steps on a canvas. It does the scheduling and the branching. The engine's logic stays in Python, behind a small local service that n8n calls. Two workflows (in the `n8n/` folder):
+- **A. New lead:** web address in → clean → enrichment step (simulated) → score and next best action → create or update the contact in the CRM. A lead with an unknown vertical or no email is answered with a reason and not pushed.
+- **B. Nightly stalled merchants:** every morning at 07:00 (or on click) → ask which tasks are new → create tasks in the CRM → write message drafts → summary. A ledger remembers what was already created, so running it twice never duplicates anything.
+
+**The CRM is a mock by default.** Without any account, tasks and contacts go to a clearly labelled local stand-in. With a free HubSpot account and a private app token in `.env`, the same code writes to HubSpot instead (`CRM_MODE=hubspot`), for a small demo subset only. **WhatsApp is always a mock:** drafts are never sent, and even an approved draft only writes to a local log. The optional AI drafting step is off; drafts come from fixed templates.
+
+**Status:** Phase 3 (n8n automation, mock CRM and HubSpot backend) is built and tested against the mock CRM. The real HubSpot connection is written from HubSpot's documentation and **not yet tested against a real account** (see [docs/issues.md](docs/issues.md)). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
 
 ## The data model, in plain words
 Think of it as the CRM and finance exports a merchant growth team would have:
@@ -84,8 +93,11 @@ A full diagram is added in Phase 5.
 | `sql/` | Warehouse tables (`schema.sql`), cleaning and dedupe (`models/01_staging.sql`), funnel and commercial metrics (`models/02_marts.sql`) |
 | `tests/` | Automated checks that run on every change |
 | `data/` | Generated data and the warehouse file (rebuilt from code, not committed) |
-| `dashboard/` | Streamlit dashboard: six tabs, synthetic-data banner on every page |
-| `n8n/` | Exported automation workflows (Phase 3) |
+| `src/automation/` | Phase 3: CRM layer (mock and HubSpot), no-duplicates ledger, message drafts and approval, local engine service for n8n |
+| `dashboard/` | Streamlit dashboard: seven tabs, synthetic-data banner on every page |
+| `n8n/` | The two n8n workflows as JSON (no credentials inside) |
+| `scripts/` | `n8n.py`: install, import and start n8n inside the project folder |
+| `tools/n8n/` | Local n8n install (`package.json` only is committed; the downloaded files are git-ignored) |
 
 ## How to run
 Needs Python 3.14. No paid services, Docker or accounts are needed for Phases 0–2.
@@ -98,6 +110,15 @@ python -m venv .venv
 .venv\Scripts\python -m streamlit run dashboard/app.py      # open the dashboard at http://localhost:8501
 .venv\Scripts\python -m pytest -q                           # run the automated checks
 ```
+**Phase 3 (automation).** Needs Node.js (for n8n). Still no paid service. Run each in its own terminal:
+```bash
+.venv\Scripts\python scripts/n8n.py install                 # one time: installs n8n 2.50.9 into tools/n8n
+.venv\Scripts\python scripts/n8n.py import                  # load and publish the two workflows
+.venv\Scripts\python scripts/n8n.py start                   # n8n at http://localhost:5678
+.venv\Scripts\python -m src.automation.service              # the engine service n8n calls (port 8765)
+```
+Then in n8n open workflow **B** and click *Execute workflow*, or run `.venv\Scripts\python -m src.automation.nightly` without n8n. Test the new-lead workflow by sending a lead to `http://localhost:5678/webhook/new-lead`. See the **Automation** tab in the dashboard.
+
 Shortcut: `python -m src.pipeline --fresh` regenerates the data and rebuilds everything in one step. The dashboard also builds the data on first launch if it is missing.
 The same commands run automatically on GitHub for every change (`.github/workflows/tests.yml`).
 
@@ -117,6 +138,12 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 - **GMV at stake and the recovery scenario** assume a 65% share of wallet and a 0.5% net margin. Both are assumptions, set in `src/engine/policy.py`.
 - **Stale deals:** the generator never closes stuck deals, so many sit for more than a year. The engine flags them for confirm-or-close (180-day rule) instead of counting them as recoverable.
 - **Incremental GMV** is shown only as a labelled what-if (the recovery slider). A proper engine-versus-manual comparison is a simulated scenario planned for Phase 4.
+- **Phase 3 runs on a laptop.** n8n and the engine service only work while this computer is on, and are not monitored. A real deployment needs a hosted scheduler, alerting on failed runs and an owner for the rules.
+- **The CRM is a mock unless a HubSpot token is set.** The HubSpot backend follows HubSpot's documentation but is untested against a real account. The permission scopes, the task-to-contact link id and the contact "upsert" call are unverified, and whether the free plan allows the four custom contact properties used is unconfirmed (third-party sources say free allows 10 in total).
+- **Only a demo subset goes to a CRM:** all active stalls, the ten largest stale deals and test leads. HubSpot free allows 1,000 contacts and we have 1,500 synthetic leads.
+- **Task due dates use the synthetic "today"** (30 Nov 2026), not the real date.
+- **Simulated enrichment is deterministic:** the same lead always receives the same invented facts. A real enrichment step would look facts up from a data provider.
+- **Message drafts are templates,** one per blocker, and never sent. A real WhatsApp rollout needs an approved business account and pre-approved message templates.
 - **The lead loader reads the file line by line.** It assumes no field contains a line break, which holds for this generated data.
 
 ## Phases
@@ -125,6 +152,6 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 | 0 | Setup and spec | Done |
 | 1 | Synthetic merchant data and warehouse load | Done |
 | 2 | Funnel, activation recovery, scoring, dashboard (Monday demo slice) | Done |
-| 3 | n8n intake and HubSpot sync | Next |
+| 3 | n8n automation, mock CRM and HubSpot sync | Built; real HubSpot test waits for an account |
 | 4 | Experiments and insight report | Planned |
 | 5 | Packaging: CI, diagram, demo script, write-up | Planned |
