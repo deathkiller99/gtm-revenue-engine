@@ -50,9 +50,9 @@ This project builds the engine a merchant growth team would use to:
 - **A. New lead:** web address in → clean → enrichment step (simulated) → score and next best action → create or update the contact in the CRM. A lead with an unknown vertical or no email is answered with a reason and not pushed.
 - **B. Nightly stalled merchants:** every morning at 07:00 (or on click) → ask which tasks are new → create tasks in the CRM → write message drafts → summary. A ledger remembers what was already created, so running it twice never duplicates anything.
 
-**The CRM is a mock by default.** Without any account, tasks and contacts go to a clearly labelled local stand-in. With a free HubSpot account and a private app token in `.env`, the same code writes to HubSpot instead (`CRM_MODE=hubspot`), for a small demo subset only. **WhatsApp is always a mock:** drafts are never sent, and even an approved draft only writes to a local log. The optional AI drafting step is off; drafts come from fixed templates.
+**The CRM is a mock by default.** Without any account, tasks and contacts go to a clearly labelled local stand-in. With a free HubSpot account and a service key (HubSpot's current credential for code-to-HubSpot access) in `.env`, the same code writes to HubSpot instead (`CRM_MODE=hubspot`), for a small demo subset only. This was run once against a real free HubSpot account on 2026-12-13: 50 tasks and 50 synthetic contacts were created, and a rerun created none. **WhatsApp is always a mock:** drafts are never sent, and even an approved draft only writes to a local log. The optional AI drafting step is off; drafts come from fixed templates.
 
-**Status:** Phase 3 (n8n automation, mock CRM and HubSpot backend) is built and tested against the mock CRM. The real HubSpot connection is written from HubSpot's documentation and **not yet tested against a real account** (see [docs/issues.md](docs/issues.md)). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
+**Status:** Phase 3 (n8n automation, mock CRM and HubSpot backend) is built, tested against the mock CRM, and the HubSpot connection has been **run once against a real free HubSpot account** (demo subset, read back through HubSpot's API). Not yet checked: workflow A writing a scored lead to HubSpot, and the HubSpot API versions used (HubSpot ends support for v1 to v3 in September 2027). See [docs/issues.md](docs/issues.md). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
 
 ## The data model, in plain words
 Think of it as the CRM and finance exports a merchant growth team would have:
@@ -139,7 +139,7 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 - **Stale deals:** the generator never closes stuck deals, so many sit for more than a year. The engine flags them for confirm-or-close (180-day rule) instead of counting them as recoverable.
 - **Incremental GMV** is shown only as a labelled what-if (the recovery slider). A proper engine-versus-manual comparison is a simulated scenario planned for Phase 4.
 - **Phase 3 runs on a laptop.** n8n and the engine service only work while this computer is on, and are not monitored. A real deployment needs a hosted scheduler, alerting on failed runs and an owner for the rules.
-- **The CRM is a mock unless a HubSpot token is set.** The HubSpot backend follows HubSpot's documentation but is untested against a real account. The permission scopes, the task-to-contact link id and the contact "upsert" call are unverified, and whether the free plan allows the four custom contact properties used is unconfirmed (third-party sources say free allows 10 in total).
+- **The CRM is a mock unless a HubSpot key is set.** The HubSpot backend was run once against a free account with a service key (public beta) that had contact and contact-property permissions: the four custom properties, contact upsert by email, and tasks linked to contacts all worked. Only that one run is verified. It was not load-tested and no monitoring exists. HubSpot ends support for its v1 to v3 APIs in September 2027, which this code uses, so a real deployment would need to move to a newer API version.
 - **Only a demo subset goes to a CRM:** all active stalls, the ten largest stale deals and test leads. HubSpot free allows 1,000 contacts and we have 1,500 synthetic leads.
 - **Task due dates use the synthetic "today"** (30 Nov 2026), not the real date.
 - **Simulated enrichment is deterministic:** the same lead always receives the same invented facts. A real enrichment step would look facts up from a data provider.
@@ -152,6 +152,6 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 | 0 | Setup and spec | Done |
 | 1 | Synthetic merchant data and warehouse load | Done |
 | 2 | Funnel, activation recovery, scoring, dashboard (Monday demo slice) | Done |
-| 3 | n8n automation, mock CRM and HubSpot sync | Built; real HubSpot test waits for an account |
+| 3 | n8n automation, mock CRM and HubSpot sync | Built; HubSpot run once live (demo subset) |
 | 4 | Experiments and insight report | Planned |
 | 5 | Packaging: CI, diagram, demo script, write-up | Planned |

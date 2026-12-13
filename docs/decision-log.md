@@ -109,7 +109,7 @@ Each entry records a decision, the options considered, the reason for the choice
 ### D-022 The CRM step has a mock and a real backend behind one interface
 - **Why:** The demo must not depend on an account being ready on Monday, and the rules must be testable without a network. Both modes use identical code up to the final write.
 - **How:** `CRM_MODE=mock` (default) writes to local tables clearly labelled as a mock. `CRM_MODE=hubspot` calls HubSpot with a private app token kept in `.env`.
-- **Honest status:** The HubSpot backend is written from HubSpot's documentation and tested only against a fake HTTP response. Scopes, the task-to-contact link id and the contact upsert call are unverified until a real account exists.
+- **Honest status (updated 2026-12-13):** Run once against a real free HubSpot account. Custom properties, contact upsert by email and task-to-contact association (type 204) worked, 50 tasks were created and read back, and a rerun created none. HubSpot no longer allows new private apps, so a service key (public beta) was used with contact and contact-property scopes; no separate tasks scope was needed. Not verified: load, monitoring, workflow A in HubSpot mode, and the v1 to v3 API end of support in September 2027.
 
 ### D-023 n8n schedules and routes, Python decides and writes
 - **Chosen:** n8n owns the trigger (web address or 07:00 timer), the branching and the run summary. The engine logic and the CRM writes sit behind a small local service built with the standard library.
@@ -124,7 +124,7 @@ Each entry records a decision, the options considered, the reason for the choice
 ### D-025 Only a demo subset goes to a free CRM
 - **Why:** HubSpot free allows 1,000 contacts and 1,000 other records, and we have 1,500 synthetic leads. Pushing everything would also bury the real signal.
 - **Chosen:** All active stalls (40), the ten largest stale deals, and new leads that arrive through the web address.
-- **Also:** Only four custom contact properties (score, tier, blocker, GMV at stake). Third-party sources say free allows 10 in total. This is to be confirmed with HubSpot's Limits API once a token exists.
+- **Also:** Only four custom contact properties (score, tier, blocker, GMV at stake). Third-party sources say free allows 10 in total. Creating all four properties succeeded on the free account. The total allowed was not read from the Limits API.
 
 ### D-026 Message drafts need a human, and WhatsApp stays a mock
 - **Chosen:** Drafts are written from fixed templates (one per blocker) with no prices and no promised dates. Each starts as "awaiting approval". A person approves or rejects it in the dashboard, and even "approved" only writes to a local log. Stale deals get no outreach, only a confirm-or-close task first.
