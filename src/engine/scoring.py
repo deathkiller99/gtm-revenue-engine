@@ -93,7 +93,7 @@ def explain(row, card: pd.DataFrame, top: int = 3) -> str:
     for f, label in FEATURES.items():
         hit = card[(card["feature"] == f) & (card["value"] == row[f])]
         if not hit.empty and hit["points"].iloc[0] != 0:
-            parts.append((hit["points"].iloc[0], f"{label}: {row[f]} ({hit['points'].iloc[0]:+d})"))
+            parts.append((hit["points"].iloc[0], f"{label}: {str(row[f]).replace('_', ' ')} ({hit['points'].iloc[0]:+d})"))
     parts.sort(key=lambda p: -abs(p[0]))
     return "; ".join(text for _, text in parts[:top])
 
