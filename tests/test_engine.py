@@ -94,6 +94,7 @@ def test_every_stalled_merchant_is_past_its_threshold_and_routed(engine):
 def test_human_judgment_rules_are_never_skipped(engine):
     result, _ = engine
     s = result["stalled"]
+    s = s[~s["is_stale"]]          # stale deals go to the deal owner to confirm or close instead
     must = s["diagnosed_blocker"].isin(P.HUMAN_DECISION_BLOCKERS) | s["gmv_band"].isin(P.COMPLEX_MERCHANT_BANDS) \
         | (s["diagnosed_blocker"] == "unclear")
     assert s.loc[must, "needs_human"].all()
@@ -147,3 +148,15 @@ def test_escalation_queue_items_have_reason_and_owner(engine):
     assert len(e) > 0
     assert e["reason"].notna().all() and e["decision_owner"].notna().all()
     assert set(e["queue"]) == {"Activation (stalled)", "New lead"}
+
+
+def test_stale_deals_get_a_confirm_or_close_task_and_stay_out_of_gmv_at_stake(engine):
+    result, con = engine
+    s = result["stalled"]
+    stale = s[s["is_stale"]]
+    assert (stale["days_in_stage"] > P.STALE_AFTER_DAYS).all()
+    assert stale["recommended_action"].str.contains("close it as lost").all()
+    k = df(con, "SELECT * FROM mart.kpis").iloc[0]
+    active = s[~s["is_stale"]]
+    assert k.stalled_merchants == len(active)
+    assert abs(k.monthly_gmv_at_stake_aed - active["monthly_gmv_at_stake_aed"].sum()) < 1

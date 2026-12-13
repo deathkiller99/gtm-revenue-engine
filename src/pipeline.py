@@ -82,8 +82,10 @@ def build_kpis(con: duckdb.DuckDBPyConnection, stalled: pd.DataFrame) -> pd.Data
           (SELECT sum(net_revenue_aed) FROM mart.channel_economics) AS net_revenue_aed,
           (SELECT sum(contribution_aed) FROM mart.channel_economics) AS contribution_aed
     """).df()
-    k["stalled_merchants"] = len(stalled)
-    k["monthly_gmv_at_stake_aed"] = float(stalled["monthly_gmv_at_stake_aed"].sum()) if len(stalled) else 0.0
+    active = stalled[~stalled["is_stale"]] if len(stalled) else stalled
+    k["stalled_merchants"] = len(active)                       # active stalls: recoverable now
+    k["stale_deals"] = len(stalled) - len(active)              # stuck > 180 days: confirm or close
+    k["monthly_gmv_at_stake_aed"] = float(active["monthly_gmv_at_stake_aed"].sum()) if len(active) else 0.0
     k["escalations"] = int(stalled["needs_human"].sum()) if len(stalled) else 0
     return k
 
@@ -136,7 +138,7 @@ def print_summary(r: dict) -> None:
     print(f"Qualified-to-live (mature cohorts): {k.qualified_to_live_mature:.1%}")
     print(f"Median days signed -> first transaction: {k.median_days_signed_to_live:.0f}")
     print(f"Cost per active merchant: AED {k.cost_per_active_merchant:,.0f}")
-    print(f"Stalled merchants: {int(k.stalled_merchants)} | monthly GMV at stake: AED {k.monthly_gmv_at_stake_aed:,.0f}"
+    print(f"Active stalls: {int(k.stalled_merchants)} (+{int(k.stale_deals)} stale) | monthly GMV at stake: AED {k.monthly_gmv_at_stake_aed:,.0f}"
           f" | human escalations: {len(r['escalations'])}")
     print("\nGrading against hidden truth:")
     print(r["evaluation"].to_string(index=False))

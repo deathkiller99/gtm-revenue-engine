@@ -14,7 +14,8 @@ STALL_THRESHOLDS_DAYS = {
     "signed_not_integrated": 30,
     "integrated_not_live": 14,
 }
-STAGE_TO_STALL_STATE = {"approved": "approved_not_signed", "signed": "signed_not_integrated",
+STALE_AFTER_DAYS = 180                   # stuck longer than this: confirm or close (CRM hygiene), not "recovery"
+STAGE_TO_STALL_STATE ={"approved": "approved_not_signed", "signed": "signed_not_integrated",
                         "integrated": "integrated_not_live"}
 
 # Commercial assumptions

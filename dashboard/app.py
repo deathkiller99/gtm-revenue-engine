@@ -109,7 +109,8 @@ with tab_over:
     c[3].metric("GMV last month", aed(k.gmv_last_month_aed), border=True,
                 help="Card volume processed by merchants acquired through this engine's pipeline.")
     c[4].metric("Stalled merchants", f"{int(k.stalled_merchants)}", border=True,
-                help="Open deals past the stall threshold for their stage.")
+                help=f"Open deals past the stall threshold for their stage and stuck no longer than {P.STALE_AFTER_DAYS} days "
+                     f"(recoverable now). Another {int(k.stale_deals)} older deals are flagged as stale: confirm or close.")
     c[5].metric("Monthly GMV at stake", aed(k.monthly_gmv_at_stake_aed), border=True,
                 help=f"Estimated monthly GMV of stalled merchants × {P.ASSUMED_SHARE_OF_WALLET:.0%} expected share of wallet.")
 
@@ -144,9 +145,11 @@ with tab_over:
 
     st.info(
         f"**What the engine found today:** {int(k.stalled_merchants)} merchants are stuck between approval and first "
-        f"transaction, holding about {aed(k.monthly_gmv_at_stake_aed)} of monthly GMV. The engine diagnosed the blocker "
-        f"correctly in {ev['engine_blocker_accuracy']:.0%} of cases, against {ev['rep_log_only_accuracy']:.0%} from the "
-        f"sales rep's CRM notes alone. **{int(len(q('SELECT * FROM mart.escalation_queue')))} decisions** are waiting for a person.")
+        f"transaction, holding about {aed(k.monthly_gmv_at_stake_aed)} of monthly GMV. Another {int(k.stale_deals)} deals "
+        f"have been stuck for more than {P.STALE_AFTER_DAYS} days and are flagged to confirm or close, so they don't inflate the "
+        f"pipeline. The engine diagnosed the blocker correctly in {ev['engine_blocker_accuracy']:.0%} of cases, against "
+        f"{ev['rep_log_only_accuracy']:.0%} from the sales rep's CRM notes alone. "
+        f"**{int(len(q('SELECT * FROM mart.escalation_queue')))} decisions** are waiting for a person.")
 
 # ================================================================ FUNNEL & CHANNELS
 with tab_funnel:
@@ -220,15 +223,19 @@ with tab_funnel:
 
 # ================================================================ ACTIVATION RECOVERY
 with tab_recover:
-    stalled = q("SELECT * FROM mart.stalled_merchants")
+    stalled_all = q("SELECT * FROM mart.stalled_merchants")
+    stalled = stalled_all[~stalled_all["is_stale"]]
+    stale = stalled_all[stalled_all["is_stale"]]
     st.subheader("Stalled activations: detected, diagnosed and routed")
     st.caption("Stalled = open deal past the threshold for its stage: approved but not signed for more than "
                f"{P.STALL_THRESHOLDS_DAYS['approved_not_signed']} days, signed but not integrated for more than "
                f"{P.STALL_THRESHOLDS_DAYS['signed_not_integrated']}, integrated with no first transaction for more than "
                f"{P.STALL_THRESHOLDS_DAYS['integrated_not_live']}.")
-    m = st.columns(4)
-    m[0].metric("Stalled merchants", len(stalled), border=True)
+    m = st.columns(5)
+    m[0].metric("Stalled merchants", len(stalled), border=True, help=f"Stuck no longer than {P.STALE_AFTER_DAYS} days: recoverable now.")
     m[1].metric("Monthly GMV at stake", aed(stalled["monthly_gmv_at_stake_aed"].sum()), border=True)
+    m[4].metric("Stale deals to confirm or close", len(stale), border=True,
+                help=f"Stuck more than {P.STALE_AFTER_DAYS} days. A CRM-hygiene task goes to the deal owner; excluded from GMV at stake.")
     m[2].metric("Blocker diagnosed correctly", f"{ev['engine_blocker_accuracy']:.0%}", border=True,
                 help="Engine diagnosis checked against the hidden true blocker, which the engine never sees.")
     m[3].metric("…vs reading the rep's CRM note", f"{ev['rep_log_only_accuracy']:.0%}", border=True,
@@ -245,7 +252,7 @@ with tab_recover:
                      alt.Tooltip("gmv:Q", title="Monthly GMV at stake (AED)", format=",.0f")])
         bchart = bb.mark_bar(color=SERIES_1, cornerRadiusEnd=4, height=16) + bb.mark_text(align="left", dx=6, color="#191919").encode(
             text="merchants:Q")
-        st.markdown("**Why they're stuck (diagnosed blocker)**")
+        st.markdown("**Why the active stalls are stuck (diagnosed blocker)**")
         st.altair_chart(style(bchart.properties(height=260)), width="stretch")
     with right:
         st.markdown("**Recovery scenario** · *simulated scenario, not a result*")
@@ -261,10 +268,10 @@ with tab_recover:
                    f"a {P.NET_REVENUE_MARGIN:.1%} net margin. Phase 4 adds a fuller simulated engine-vs-manual comparison.")
 
     f = st.columns(3)
-    states = f[0].multiselect("Stall state", sorted(stalled["stall_label"].unique()))
-    teams = f[1].multiselect("Owning team", sorted(stalled["owner_team"].unique()))
-    prios = f[2].multiselect("Priority", ["P1", "P2", "P3"])
-    view = stalled.copy()
+    states = f[0].multiselect("Stall state", sorted(stalled_all["stall_label"].unique()))
+    teams = f[1].multiselect("Owning team", sorted(stalled_all["owner_team"].unique()))
+    prios = f[2].multiselect("Priority", ["P1", "P2", "P3", "Stale"], default=["P1", "P2", "P3"])
+    view = stalled_all.copy()
     if states:
         view = view[view["stall_label"].isin(states)]
     if teams:
@@ -277,7 +284,7 @@ with tab_recover:
               "evidence", "owner_team", "recommended_action", "needs_human", "monthly_gmv_at_stake_aed"]],
         hide_index=True, height=420,
         column_config={
-            "priority": st.column_config.TextColumn("Priority", help="P1: ≥ AED 1.5M/month at stake or 3× over threshold"),
+            "priority": st.column_config.TextColumn("Priority", help="P1: ≥ AED 1M monthly GMV at stake; P2: ≥ AED 0.5M; P3: below. Stale: stuck > 180 days."),
             "business_name": "Merchant (fictional)", "vertical": "Vertical", "stall_label": "Stuck at",
             "days_in_stage": "Days in stage", "confidence": "Confidence",
             "diagnosed_blocker": "Diagnosed blocker", "evidence": st.column_config.TextColumn("Evidence", width="large"),

@@ -15,6 +15,9 @@ Plain words:
 3. **Route.** Each blocker has an owning team and a recommended action. Pricing exceptions, risk
    decisions, complex (AED 5-10M) merchants, expired licences and unclear cases go to a human
    escalation queue. They are never automated.
+4. **Separate stale from stuck.** Deals stuck for more than 180 days are treated as stale pipeline.
+   The deal owner gets a CRM-hygiene task to confirm the deal is alive or close it. They are kept out
+   of "GMV at stake", so the recovery number isn't inflated by zombie deals.
 """
 from __future__ import annotations
 
@@ -83,7 +86,7 @@ def diagnose(row) -> tuple[str, str, str]:
     evidence_text = "; ".join(text for _, (_, text) in sorted(ev.items(), key=lambda kv: -kv[1][0]))
     if logged in KNOWN_BLOCKERS:
         confidence = "High" if logged in ev else "Medium"
-        return logged, confidence, f"Logged by rep: {logged}" + (f"; {evidence_text}" if evidence_text else "")
+        return logged, confidence, f"Logged by rep: {logged.replace('_', ' ')}" + (f"; {evidence_text}" if evidence_text else "")
     if not ev:
         return "unclear", "None", "No blocker logged and no evidence on the deal"
     order = STAGE_TIEBREAK[row.current_stage]
@@ -121,8 +124,16 @@ def detect_stalled(merchants: pd.DataFrame, blockers: pd.DataFrame) -> pd.DataFr
             decision_owner = decision_owner or DECISION_OWNER["licence"]
         gmv = _val(r.est_monthly_gmv_aed, 0)
         at_stake = float(gmv) * P.ASSUMED_SHARE_OF_WALLET
-        priority = "P1" if at_stake >= 1_500_000 or days_in_stage >= 3 * threshold else (
-            "P2" if at_stake >= 600_000 else "P3")
+        is_stale = days_in_stage > P.STALE_AFTER_DAYS
+        if is_stale:
+            # Zombie pipeline: the honest next step is to confirm the deal is alive or close it.
+            priority = "Stale"
+            owner = "Sales (deal owner)"
+            action = (f"Stale for {days_in_stage} days: confirm with the merchant that the deal is alive, "
+                      f"or close it as lost (CRM hygiene). Last diagnosed blocker: {blocker.replace('_', ' ')}")
+            reasons, decision_owner = [], None
+        else:
+            priority = "P1" if at_stake >= 1_000_000 else ("P2" if at_stake >= 500_000 else "P3")
         rows.append({
             "lead_id": r.lead_id, "business_name": r.business_name, "vertical": r.vertical,
             "emirate": r.emirate, "gmv_band": r.gmv_band, "est_monthly_gmv_aed": gmv,
@@ -134,7 +145,7 @@ def detect_stalled(merchants: pd.DataFrame, blockers: pd.DataFrame) -> pd.DataFr
             "owner_team": owner, "recommended_action": action,
             "needs_human": bool(reasons), "escalation_reason": "; ".join(reasons) or None,
             "decision_owner": decision_owner,
-            "monthly_gmv_at_stake_aed": round(at_stake, 2), "priority": priority,
+            "monthly_gmv_at_stake_aed": round(at_stake, 2), "priority": priority, "is_stale": is_stale,
         })
     out = pd.DataFrame(rows)
     if out.empty:
