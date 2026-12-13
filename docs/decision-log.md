@@ -57,3 +57,43 @@ Each entry records a decision, the options considered, the reason for the choice
 
 ### D-013 DuckDB 2.0 API change
 - **Found during setup:** DuckDB 2.x relations no longer have `fetchone()`. All code uses `connection.execute(...).fetchone()`, and the note is recorded in CLAUDE.md.
+
+## Phase 2: funnel, activation recovery, scoring, dashboard (2026-12-13)
+
+### D-014 Cleaning and dedupe in SQL; engine logic in Python
+- **Why:** Mapping tables for spellings and the dedupe rule read naturally as SQL, so a RevOps reviewer can audit them in `sql/models/01_staging.sql`. The stalled detector, diagnosis and scorecard involve rules and explanations that are easier to read and test in Python.
+- **Dedupe rule:** same cleaned business name (case, punctuation and LLC / L.L.C. / FZ-LLC / Trading LLC removed) **and** the same email or phone. Requiring a contact match prevents false merges of different businesses with similar names.
+- **Honest note:** the first version missed 3 of 75 duplicates spelled "FZ-L.L.C." or "Trading L.L.C.". I found them by inspecting the misses, fixed the suffix cleaner, and it now finds 75 of 75 with 0 false merges. With real data you would inspect a sample, because no answer key exists.
+
+### D-015 Business policy in one file (`src/engine/policy.py`)
+- **What's in it:** stall thresholds, the 180-day stale rule, the 0.5% net margin, the 65% share of wallet, the mature-cohort window, the human-judgment rules, and the scorecard train/test dates.
+- **Why:** These are commercial decisions, not code details. A GTM leader can change them in one place, and the dashboard and docs quote them from there.
+
+### D-016 Diagnose blockers from evidence; trust a specific rep log when present
+- **Order of evidence:**
+  1. A specific rep-logged blocker.
+  2. Otherwise the strongest evidence on the deal, scored 1–3. Ties go to the blocker most common at that stage.
+  3. With no evidence, mark the case "unclear" and send it to a human to call.
+- **Result:** 95% correct against hidden truth, compared with 56% from the rep log alone.
+- **Trade-off:** In this data a specific rep log is always right, which flatters the combined score. With real data, logs can be wrong, so the evidence should be able to challenge the log. That is noted for Phase 4.
+
+### D-017 Stale deals are separated from active stalls
+- **Found:** At first, 143 of 148 stalled deals were "P1", which helps nobody. 108 had been stuck for more than 180 days, a zombie pipeline.
+- **Chosen:** Deals stuck for more than 180 days get a CRM-hygiene task to confirm or close (owner: deal owner) and are excluded from GMV at stake. Active stalls get P1 (≥ AED 1M monthly GMV at stake), P2 (≥ AED 0.5M) or P3.
+- **Result:** 40 active stalls (21 P1), AED 50.2M monthly GMV at stake, 108 stale deals and 16 human decisions.
+- **Why:** Recovery effort goes where it can still work, and pipeline reporting stays honest.
+
+### D-018 Transparent points scorecard instead of a black-box model
+- **How it works:** Points = 10 × ln(segment live rate ÷ average), with small groups pulled toward the average (smoothing of 20). It is learned on 2025 leads and tested on Jan–Aug 2026 leads with a known outcome.
+- **Why:** A sales manager can read why a lead scored what it did ("Channel: partner referral +5, Owner/Founder +3"), and the method is easy to defend in a review. A machine-learning model might score slightly better but would be harder to trust and explain.
+- **Measured:** Working the top 30% of leads reaches 53% of eventual live merchants, against 25% for first come, first served and 24% for biggest merchant first. AUC is 0.68 against about 0.47 for both baselines.
+
+### D-019 Human judgment is a hard rule, not a suggestion
+- **What always goes to a person:** pricing exceptions, risk decisions, complex merchants (AED 5–10M), expired trade licences and unclear blockers. Each goes to the escalation queue with a named decision owner.
+- **Enforcement:** Tests fail if any such case slips through, or if the engine code reads the hidden truth tables.
+
+### D-020 Dashboard design choices
+- **Theme:** The light theme is pinned in `.streamlit/config.toml`. The first screenshot showed the OS dark theme would hide dark chart labels.
+- **Palette:** The validated reference palette (colour-blind safety checked with a validator script). One colour for single-series charts. Baselines are grey and the engine is highlighted. Every chart has a "Show the numbers" table.
+- **No dual-axis charts:** GMV and activations are shown as two stacked charts, not one chart with two scales.
+- **Labels:** "Synthetic data · fictional acquirer" appears on every page. The recovery slider is labelled *simulated scenario, not a result*.
