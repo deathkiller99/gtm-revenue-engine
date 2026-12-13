@@ -36,7 +36,7 @@ This is a portfolio project: a merchant acquisition and activation engine for th
 ## Tech conventions
 - Python 3.14, with a project-local virtual environment in `.venv` and pinned versions in `requirements.txt`.
 - Warehouse: DuckDB, a single file at `data/warehouse.duckdb`, which git ignores and code rebuilds.
-  - DuckDB 2.x note: relations (`duckdb.sql(...)`) no longer have `fetchone()`. Fetch rows with `con.execute(sql).fetchone()` / `.fetchall()` / `.df()` on a connection instead.
+  - DuckDB 2.x note: relations (`duckdb.sql(...)`) no longer have `fetchone()`. Use `con.execute(sql).fetchall()` or `.df()`, which read the whole result. A partly-read result (`fetchone()`) blocks `register()` and other work on that connection.
 - Dashboard: Streamlit (Phase 2). Automation: n8n (Phase 3). CRM: HubSpot free plan via a private app token (Phase 3).
 - Synthetic data is reproducible: fixed seed 42, and every rule lives in `src/generator/config.py`, documented in `docs/data-generation-rules.md`.
 - Tests are in `tests/` and use pytest. CI is GitHub Actions in `.github/workflows/`.

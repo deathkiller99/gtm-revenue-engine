@@ -114,7 +114,7 @@ def load(raw_dir: Path = DEFAULT_RAW, db_path: Path = DEFAULT_DB) -> list[dict]:
             con.execute(f"INSERT INTO {table} BY NAME SELECT * FROM read_csv(?, header=true, all_varchar=true)",
                         [str(path).replace("\\", "/")])
             report.append({"source_file": fname, "file_rows": count_csv_records(path),
-                           "loaded_rows": con.execute(f"SELECT count(*) FROM {table}").fetchone()[0],
+                           "loaded_rows": con.execute(f"SELECT count(*) FROM {table}").fetchall()[0][0],
                            "rejected_rows": 0, "manifest_rows": expected[fname]})
         now = datetime.now().replace(microsecond=0)
         for r in report:
