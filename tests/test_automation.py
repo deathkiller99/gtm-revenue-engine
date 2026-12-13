@@ -187,3 +187,19 @@ def test_no_secrets_or_real_brands_in_automation_files():
         assert not re.search(r"(?i)bearer\s+[a-z0-9_-]{25,}", text), f"hard-coded bearer token in {f.name}"
     env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert re.search(r"^HUBSPOT_PRIVATE_APP_TOKEN=\s*$", env_example, re.M)
+
+
+@pytest.mark.parametrize("name", ["workflow_a_new_lead.json", "workflow_b_nightly_stalled.json"])
+def test_n8n_workflows_are_wired_correctly(name):
+    wf = json.loads((ROOT / "n8n" / name).read_text(encoding="utf-8"))
+    names = {n["name"] for n in wf["nodes"]}
+    assert len(names) == len(wf["nodes"])                                   # unique node names
+    for src, conns in wf["connections"].items():
+        assert src in names
+        for branch in conns["main"]:
+            for link in branch:
+                assert link["node"] in names
+    urls = [n["parameters"].get("url", "") for n in wf["nodes"] if "httpRequest" in n["type"]]
+    assert urls and all(u.startswith("http://127.0.0.1:") for u in urls)    # only the local engine service
+    assert "credentials" not in json.dumps(wf)                              # no credential blocks in the repo
+    assert any("note" in n["type"].lower() or "sticky" in n["type"].lower() for n in wf["nodes"])

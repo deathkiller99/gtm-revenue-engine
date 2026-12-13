@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.automation import crm, ops, outbox  # noqa: E402
+from src.automation.service import load_env  # noqa: E402
 from src.engine import policy as P  # noqa: E402
 from src.pipeline import build  # noqa: E402
 from src.warehouse.load import DEFAULT_DB  # noqa: E402
@@ -86,6 +88,7 @@ def q(sql: str) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- page
+load_env()                                    # reads CRM_MODE etc. from the git-ignored .env, if present
 st.set_page_config(page_title="Meridune Payments (fictional): Merchant Growth Engine", layout="wide")
 st.title("Merchant Growth Engine")
 st.caption(f"**Meridune Payments (fictional acquirer)** · **Synthetic data** · as of {P.AS_OF_DATE:%d %b %Y} · "
@@ -94,8 +97,9 @@ st.caption(f"**Meridune Payments (fictional acquirer)** · **Synthetic data** ·
 k = q("SELECT * FROM mart.kpis").iloc[0]
 ev = q("SELECT * FROM mart.evaluation").set_index("metric")["value"]
 
-tab_over, tab_funnel, tab_recover, tab_human, tab_leads, tab_quality = st.tabs(
-    ["Overview", "Funnel & channels", "Activation recovery", "Human escalation queue", "Lead priority", "Data quality"])
+tab_over, tab_funnel, tab_recover, tab_human, tab_leads, tab_auto, tab_quality = st.tabs(
+    ["Overview", "Funnel & channels", "Activation recovery", "Human escalation queue", "Lead priority", "Automation",
+     "Data quality"])
 
 # ================================================================ OVERVIEW
 with tab_over:
@@ -371,6 +375,82 @@ with tab_leads:
                  "ORDER BY trait, points DESC")
         st.dataframe(card, hide_index=True,
                      column_config={"smoothed_live_rate": st.column_config.NumberColumn("Live rate (smoothed)", format="percent")})
+
+# ================================================================ AUTOMATION
+def ops_query(sql: str) -> pd.DataFrame:
+    """Live (uncached) read of the automation tables, so approvals show up straight away."""
+    con = duckdb.connect(ensure_warehouse(), read_only=True)
+    try:
+        return con.execute(sql).df()
+    except duckdb.CatalogException:        # the automation has not run yet: tables do not exist
+        return pd.DataFrame()
+    finally:
+        con.close()
+
+
+def decide_draft(draft_id: str, approve: bool) -> None:
+    try:
+        with ops.connect(ensure_warehouse()) as con:
+            outbox.decide(con, draft_id, approve)
+    except duckdb.IOException:
+        st.session_state["ops_busy"] = True
+
+
+with tab_auto:
+    mode = crm.crm_mode()
+    st.subheader("What the automation did")
+    st.warning(
+        ("**Mock CRM and mock WhatsApp.** Nothing leaves this computer. " if mode == "mock"
+         else "**Real HubSpot free account (demo subset only).** WhatsApp stays a mock. ")
+        + "Synthetic data, fictional acquirer. Message drafts are never sent: a person approves each one, "
+          "and even then it only writes to a local log.", icon="🧪")
+    pushed = ops_query("SELECT * FROM ops.pushed_actions ORDER BY created_at, action_key")
+    box = ops_query("SELECT * FROM ops.outbox ORDER BY created_at, draft_id")
+    if st.session_state.pop("ops_busy", False):
+        st.error("The automation is writing to the warehouse right now. Try the button again in a few seconds.")
+    if pushed.empty:
+        st.info("Nothing has been pushed yet. Run the nightly workflow in n8n (workflow B, 'Run now'), "
+                "or run `.venv\\Scripts\\python -m src.automation.nightly`.")
+    else:
+        status = box["status"].value_counts() if len(box) else pd.Series(dtype=int)
+        t = st.columns(4)
+        t[0].metric("Tasks created in the CRM", len(pushed), border=True,
+                    help="Created once each. Running the workflow again creates none, because every task is recorded in a ledger.")
+        t[1].metric("Decisions routed to a named person", int((pushed["kind"] == "escalation").sum()), border=True)
+        t[2].metric("Drafts awaiting approval", int(status.get(outbox.AWAITING, 0)), border=True)
+        t[3].metric("Approved or rejected", int(status.get(outbox.APPROVED, 0) + status.get(outbox.REJECTED, 0)), border=True)
+
+        left, right = st.columns([3, 2])
+        with left:
+            st.markdown("**Tasks by owner**")
+            by_owner = pushed.groupby("owner_team").size().reset_index(name="tasks").sort_values("tasks", ascending=False)
+            st.altair_chart(style(alt.Chart(by_owner).mark_bar(color="#257de0", cornerRadiusEnd=4).encode(
+                y=alt.Y("owner_team:N", sort="-x", title=None, axis=alt.Axis(labelLimit=260)),
+                x=alt.X("tasks:Q", title="Tasks created", axis=alt.Axis(tickMinStep=1)),
+                tooltip=[alt.Tooltip("owner_team:N", title="Owner"), alt.Tooltip("tasks:Q", title="Tasks")]
+            ).properties(height=max(160, 34 * len(by_owner)))), use_container_width=True)
+            show_table(by_owner.rename(columns={"owner_team": "Owner", "tasks": "Tasks"}))
+        with right:
+            st.markdown("**What was created**")
+            kinds = pushed["kind"].map({"escalation": "Decision needed", "stalled": "Unblock", "stale": "Confirm or close"})
+            st.dataframe(kinds.value_counts().rename_axis("Task type").reset_index(name="Tasks"), hide_index=True)
+            st.caption("Only a demo subset goes to a free CRM: all active stalls, plus the ten largest stale deals.")
+
+        st.markdown("**Follow-up drafts (WhatsApp, mock): approve or reject**")
+        waiting = box[box["status"] == outbox.AWAITING] if len(box) else box
+        if waiting.empty:
+            st.success("No drafts are waiting.")
+        else:
+            shown = st.slider("Drafts to show", 1, min(20, len(waiting)), min(5, len(waiting)))
+            for r in waiting.head(shown).itertuples():
+                with st.container(border=True):
+                    st.markdown(f"**{r.business_name}** · {r.channel} · _awaiting approval_")
+                    st.write(r.body)
+                    b = st.columns([1, 1, 6])
+                    b[0].button("Approve", key=f"ok-{r.draft_id}", on_click=decide_draft, args=(r.draft_id, True))
+                    b[1].button("Reject", key=f"no-{r.draft_id}", on_click=decide_draft, args=(r.draft_id, False))
+        with st.expander("All tasks sent to the CRM"):
+            st.dataframe(pushed[["kind", "owner_team", "priority", "subject", "backend", "created_at"]], hide_index=True)
 
 # ================================================================ DATA QUALITY
 with tab_quality:

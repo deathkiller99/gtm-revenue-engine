@@ -1,0 +1,130 @@
+{
+  "id": "meridunewfa0001",
+  "name": "A - New lead: clean, enrich (simulated), score, push to CRM",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## A. New lead to CRM (synthetic data, fictional acquirer)\nA web form or partner referral posts a lead here.\n1. The engine service cleans it (aliases like DXB become Dubai).\n2. Enrichment step (SIMULATED) fills in facts the lead did not arrive with.\n3. The scorecard gives points, a tier and a next best action.\n4. The contact is created or updated in the CRM (mock by default; HubSpot when CRM_MODE=hubspot).\nBad leads (unknown vertical, no email) are answered with a reason instead of being pushed.",
+        "height": 220,
+        "width": 560
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-60, -260],
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "name": "About this workflow"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "name": "New lead webhook",
+      "webhookId": "meridune-new-lead"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/leads/push",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "id": "a0000000-0000-4000-8000-000000000003",
+      "name": "Clean, enrich (simulated), score, push to CRM"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a-cond-1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [500, 0],
+      "id": "a0000000-0000-4000-8000-000000000004",
+      "name": "Lead accepted?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [760, -100],
+      "id": "a0000000-0000-4000-8000-000000000005",
+      "name": "Respond: scored and pushed"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [760, 100],
+      "id": "a0000000-0000-4000-8000-000000000006",
+      "name": "Respond: needs review"
+    }
+  ],
+  "connections": {
+    "New lead webhook": {
+      "main": [[{ "node": "Clean, enrich (simulated), score, push to CRM", "type": "main", "index": 0 }]]
+    },
+    "Clean, enrich (simulated), score, push to CRM": {
+      "main": [[{ "node": "Lead accepted?", "type": "main", "index": 0 }]]
+    },
+    "Lead accepted?": {
+      "main": [
+        [{ "node": "Respond: scored and pushed", "type": "main", "index": 0 }],
+        [{ "node": "Respond: needs review", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

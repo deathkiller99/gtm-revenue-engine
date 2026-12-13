@@ -22,7 +22,7 @@ def test_dashboard_renders_without_errors(app):
 
 
 def test_dashboard_has_all_tabs_and_tables(app):
-    assert len(app.tabs) == 6
+    assert len(app.tabs) == 7
     assert len(app.dataframe) >= 5
 
 
@@ -36,6 +36,12 @@ def test_dashboard_shows_core_metrics(app):
 def test_dashboard_says_synthetic_and_fictional(app):
     text = " ".join(c.value for c in app.caption)
     assert "Synthetic data" in text and "fictional" in text
+
+
+def test_automation_tab_is_labelled_mock(app):
+    warnings = " ".join(w.value for w in app.warning)
+    assert "Mock CRM and mock WhatsApp" in warnings or "Real HubSpot" in warnings
+    assert "never sent" in warnings
 
 
 def test_recovery_scenario_is_labelled_simulated(app):
