@@ -23,7 +23,7 @@ def test_dashboard_renders_without_errors(app):
 
 
 def test_dashboard_has_all_tabs_and_tables(app):
-    assert len(app.tabs) == 7
+    assert len(app.tabs) == 8
     assert len(app.dataframe) >= 5
 
 
@@ -69,7 +69,7 @@ def test_automation_tab_works_before_the_automation_has_ever_run(tmp_path, monke
     at = AppTest.from_file(APP, default_timeout=180).run()
     st.cache_resource.clear()
     assert not at.exception, [e.value for e in at.exception]
-    assert len(at.tabs) == 7
+    assert len(at.tabs) == 8
     # the hosted copy fills the tab with labelled MOCK records, so the page is not empty
     con = duckdb.connect(str(fresh), read_only=True)
     assert con.execute("SELECT count(*) FROM ops.pushed_actions").fetchall()[0][0] > 0
@@ -101,3 +101,36 @@ def test_dashboard_never_seeds_into_a_real_crm(tmp_path, monkeypatch):
     n = con.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema='ops'").fetchall()[0][0]
     con.close()
     assert n == 0
+
+
+def test_experiments_tab_is_labelled_simulated(app):
+    text = " ".join(w.value for w in app.warning)
+    assert "Simulated scenarios, not results" in text
+
+
+def test_dashboard_rebuilds_an_older_warehouse_missing_new_tables(tmp_path, monkeypatch):
+    """A hosted copy can keep an older warehouse file across a code update. The app must rebuild, not crash."""
+    import shutil
+
+    import duckdb
+    from streamlit.testing.v1 import AppTest
+
+    build(quiet=True)
+    old = tmp_path / "old.duckdb"
+    shutil.copy(DEFAULT_DB, old)
+    con = duckdb.connect(str(old))
+    con.execute("DROP TABLE mart.insights")
+    con.execute("DROP TABLE mart.exp_engine_vs_manual")
+    con.close()
+    monkeypatch.setattr("src.warehouse.load.DEFAULT_DB", str(old))
+    monkeypatch.setenv("CRM_MODE", "mock")
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    at = AppTest.from_file(APP, default_timeout=300).run()
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    assert not at.exception, [e.value for e in at.exception]
+    con = duckdb.connect(str(old), read_only=True)
+    tables = {t for (t,) in con.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='mart'").fetchall()}
+    con.close()
+    assert {"insights", "exp_engine_vs_manual"} <= tables

@@ -197,5 +197,5 @@ def run(con: duckdb.DuckDBPyConnection, path: Path | None = REPORT) -> pd.DataFr
     d = gather(con)
     f = findings(d)
     if path is not None:
-        Path(path).write_text(render(f, d), encoding="utf-8")
+        Path(path).write_text(render(f, d), encoding="utf-8", newline="\n")   # same line endings on every OS
     return f
