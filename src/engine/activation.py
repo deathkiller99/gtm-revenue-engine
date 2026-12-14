@@ -95,6 +95,19 @@ def diagnose(row) -> tuple[str, str, str]:
     return best, confidence, evidence_text
 
 
+def log_conflict(row) -> bool:
+    """True when the rep's logged blocker has no supporting evidence but a different blocker has strong evidence.
+
+    The diagnosis does not change (the log still wins). The flag asks a person to confirm, because real CRM logs
+    can be wrong (issue 11). Strong evidence means strength 3 in gather_evidence().
+    """
+    logged = _val(row.rep_logged_blocker, None)
+    if logged not in KNOWN_BLOCKERS:
+        return False
+    ev = gather_evidence(row)
+    return logged not in ev and any(strength >= 3 for b, (strength, _) in ev.items() if b != logged)
+
+
 def detect_stalled(merchants: pd.DataFrame, blockers: pd.DataFrame) -> pd.DataFrame:
     """One row per stalled merchant, with diagnosis, owner, action, escalation and priority."""
     routes = {b.blocker: (b.owner_team, b.recommended_action, bool(b.needs_human)) for b in blockers.itertuples()}
@@ -142,6 +155,7 @@ def detect_stalled(merchants: pd.DataFrame, blockers: pd.DataFrame) -> pd.DataFr
             "days_in_stage": days_in_stage, "threshold_days": threshold, "days_over_threshold": days_in_stage - threshold,
             "diagnosed_blocker": blocker, "confidence": confidence, "evidence": evidence,
             "rep_logged_blocker": _val(r.rep_logged_blocker, None),
+            "log_conflict": log_conflict(r),
             "owner_team": owner, "recommended_action": action,
             "needs_human": bool(reasons), "escalation_reason": "; ".join(reasons) or None,
             "decision_owner": decision_owner,

@@ -4,7 +4,8 @@ Run:  python -m src.pipeline            (build from the existing warehouse; gene
       python -m src.pipeline --fresh    (regenerate synthetic data and reload first)
 
 Steps: [generate + load] -> clean & dedupe (SQL) -> funnel & metrics (SQL) -> stalled-activation
-detector -> lead scoring and next best actions -> human escalation queue -> grade against hidden truth.
+detector -> lead scoring and next best actions -> human escalation queue -> grade against hidden truth
+-> Phase 4 simulated experiments and the friction insight report.
 """
 from __future__ import annotations
 
@@ -16,7 +17,9 @@ import pandas as pd
 
 from src.engine import activation, evaluate, scoring
 from src.engine import policy as P
+from src.experiments import engine_vs_manual, log_errors, message_test, score_backtest
 from src.generator.generate import generate
+from src.insights import friction
 from src.warehouse.load import DEFAULT_DB, DEFAULT_RAW, load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,9 +124,24 @@ def build(db_path: Path = DEFAULT_DB, raw_dir: Path = DEFAULT_RAW, fresh: bool =
         graded = evaluate.run(con, stalled, scored["test_set"])
         write_table(con, "mart.evaluation", graded["evaluation"])
         write_table(con, "mart.score_evaluation", graded["score_evaluation"])
+
+        # Phase 4: SIMULATED experiments (assumptions in src/experiments/assumptions.py) and the friction report
+        evm = engine_vs_manual.run(con)
+        write_table(con, "mart.exp_engine_vs_manual", evm["summary"])
+        write_table(con, "mart.exp_engine_vs_manual_runs", evm["runs"])
+        write_table(con, "mart.exp_engine_vs_manual_inputs", evm["inputs"])
+        write_table(con, "mart.exp_sensitivity", evm["sensitivity"])
+        msg = message_test.run(int((~stalled["is_stale"]).sum()) if len(stalled) else 0)
+        write_table(con, "mart.exp_message_summary", msg["summary"])
+        write_table(con, "mart.exp_message_power", msg["power"])
+        write_table(con, "mart.exp_log_errors", log_errors.run(con))
+        write_table(con, "mart.exp_score_backtest", score_backtest.run(merchants))
+        # Only the main warehouse rewrites docs/insight-report.md (test builds use temporary databases)
+        report = friction.REPORT if db_path.resolve() == Path(DEFAULT_DB).resolve() else None
+        write_table(con, "mart.insights", friction.run(con, path=report))
         result = {"kpis": con.execute("SELECT * FROM mart.kpis").df(),
                   "evaluation": graded["evaluation"], "score_evaluation": graded["score_evaluation"],
-                  "stalled": stalled, "escalations": escalations}
+                  "stalled": stalled, "escalations": escalations, "engine_vs_manual": evm["summary"]}
     finally:
         con.close()
     if not quiet:
@@ -144,6 +162,8 @@ def print_summary(r: dict) -> None:
     print(r["evaluation"].to_string(index=False))
     print("\nLead score on held-out leads:")
     print(r["score_evaluation"].to_string(index=False))
+    print("\nPhase 4 (SIMULATED scenario): engine versus manual over 90 days, median and 10th-90th percentile:")
+    print(r["engine_vs_manual"][["label", "diff_median", "diff_p10", "diff_p90"]].round(0).to_string(index=False))
 
 
 def main() -> None:
