@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.automation import crm, ops, outbox  # noqa: E402
-from src.automation.service import load_env  # noqa: E402
+from src.automation.service import load_env, push_all  # noqa: E402
 from src.engine import policy as P  # noqa: E402
 from src.pipeline import build  # noqa: E402
 from src.warehouse.load import DEFAULT_DB  # noqa: E402
@@ -388,6 +388,18 @@ def ops_query(sql: str) -> pd.DataFrame:
         con.close()
 
 
+@st.cache_resource(show_spinner="Preparing the demo automation records (mock CRM)...")
+def seed_demo_automation(db: str) -> int:
+    """A hosted copy has no n8n and no records yet, so the Automation tab would be empty.
+    Run the nightly push once against the MOCK CRM. Never in hubspot mode: a dashboard must not write to a real CRM."""
+    if crm.crm_mode() != "mock":
+        return 0
+    with ops.connect(db) as con:
+        if con.execute("SELECT count(*) FROM ops.pushed_actions").fetchall()[0][0]:
+            return 0
+        return push_all(con)["tasks_created"]
+
+
 def decide_draft(draft_id: str, approve: bool) -> None:
     try:
         with ops.connect(ensure_warehouse()) as con:
@@ -400,10 +412,11 @@ with tab_auto:
     mode = crm.crm_mode()
     st.subheader("What the automation did")
     st.warning(
-        ("**Mock CRM and mock WhatsApp.** Nothing leaves this computer. " if mode == "mock"
+        ("**Mock CRM and mock WhatsApp.** Nothing leaves this app. " if mode == "mock"
          else "**Real HubSpot free account (demo subset only).** WhatsApp stays a mock. ")
         + "Synthetic data, fictional acquirer. Message drafts are never sent: a person approves each one, "
           "and even then it only writes to a local log.", icon="🧪")
+    seed_demo_automation(ensure_warehouse())
     pushed = ops_query("SELECT * FROM ops.pushed_actions ORDER BY created_at, action_key")
     box = ops_query("SELECT * FROM ops.outbox ORDER BY created_at, draft_id")
     if st.session_state.pop("ops_busy", False):

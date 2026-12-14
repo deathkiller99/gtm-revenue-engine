@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pytest
+import streamlit as st
 
 from src.pipeline import build
 from src.warehouse.load import DEFAULT_DB
@@ -63,6 +64,40 @@ def test_automation_tab_works_before_the_automation_has_ever_run(tmp_path, monke
     con.execute("DROP SCHEMA IF EXISTS ops CASCADE")
     con.close()
     monkeypatch.setattr("src.warehouse.load.DEFAULT_DB", str(fresh))
+    monkeypatch.setenv("CRM_MODE", "mock")          # a hosted copy has no .env, so it runs in mock mode
+    st.cache_resource.clear()                       # the app remembers the warehouse path within one process
     at = AppTest.from_file(APP, default_timeout=180).run()
+    st.cache_resource.clear()
     assert not at.exception, [e.value for e in at.exception]
     assert len(at.tabs) == 7
+    # the hosted copy fills the tab with labelled MOCK records, so the page is not empty
+    con = duckdb.connect(str(fresh), read_only=True)
+    assert con.execute("SELECT count(*) FROM ops.pushed_actions").fetchall()[0][0] > 0
+    assert con.execute("SELECT DISTINCT backend FROM ops.pushed_actions").fetchall() == [("mock",)]
+    con.close()
+
+
+def test_dashboard_never_seeds_into_a_real_crm(tmp_path, monkeypatch):
+    """In hubspot mode the dashboard must not create CRM records on its own."""
+    import shutil
+
+    import duckdb
+    from streamlit.testing.v1 import AppTest
+
+    build(quiet=True)
+    fresh = tmp_path / "fresh2.duckdb"
+    shutil.copy(DEFAULT_DB, fresh)
+    con = duckdb.connect(str(fresh))
+    con.execute("DROP SCHEMA IF EXISTS ops CASCADE")
+    con.close()
+    monkeypatch.setattr("src.warehouse.load.DEFAULT_DB", str(fresh))
+    monkeypatch.setenv("CRM_MODE", "hubspot")
+    monkeypatch.setenv("HUBSPOT_PRIVATE_APP_TOKEN", "")   # even if it tried, there is no key
+    st.cache_resource.clear()
+    at = AppTest.from_file(APP, default_timeout=180).run()
+    st.cache_resource.clear()
+    assert not at.exception, [e.value for e in at.exception]
+    con = duckdb.connect(str(fresh), read_only=True)
+    n = con.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema='ops'").fetchall()[0][0]
+    con.close()
+    assert n == 0
