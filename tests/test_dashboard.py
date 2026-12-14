@@ -47,3 +47,22 @@ def test_automation_tab_is_labelled_mock(app):
 def test_recovery_scenario_is_labelled_simulated(app):
     text = " ".join(m.value for m in app.markdown)
     assert "simulated scenario" in text.lower()
+
+
+def test_automation_tab_works_before_the_automation_has_ever_run(tmp_path, monkeypatch):
+    """A fresh copy of the project has no 'ops' tables yet. The tab must show an empty state, not crash."""
+    import shutil
+
+    import duckdb
+    from streamlit.testing.v1 import AppTest
+
+    build(quiet=True)
+    fresh = tmp_path / "fresh.duckdb"
+    shutil.copy(DEFAULT_DB, fresh)
+    con = duckdb.connect(str(fresh))
+    con.execute("DROP SCHEMA IF EXISTS ops CASCADE")
+    con.close()
+    monkeypatch.setattr("src.warehouse.load.DEFAULT_DB", str(fresh))
+    at = AppTest.from_file(APP, default_timeout=180).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(at.tabs) == 7

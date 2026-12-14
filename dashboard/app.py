@@ -382,7 +382,7 @@ def ops_query(sql: str) -> pd.DataFrame:
     con = duckdb.connect(ensure_warehouse(), read_only=True)
     try:
         return con.execute(sql).df()
-    except duckdb.CatalogException:        # the automation has not run yet: tables do not exist
+    except (duckdb.CatalogException, duckdb.InvalidInputException):   # the automation has not run yet: tables do not exist
         return pd.DataFrame()
     finally:
         con.close()
