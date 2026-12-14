@@ -3,6 +3,8 @@
 > **Independent portfolio project.** It is not affiliated with, endorsed by or based on any real company. "**Meridune Payments**" is a fictional card acquirer.
 > **All data is synthetic.** No real merchants, people, emails or phone numbers are used.
 
+**Live dashboard:** https://meridune-gtm-revenue-engine.streamlit.app/ (free hosting, so it may take about a minute to wake up. The hosted copy uses the mock CRM only; nothing it does reaches a real CRM.)
+
 ## What this does, in plain words
 *(This section is written for a hiring manager who does not code. It grows at the end of every phase.)*
 
