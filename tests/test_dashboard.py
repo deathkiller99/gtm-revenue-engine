@@ -134,3 +134,31 @@ def test_dashboard_rebuilds_an_older_warehouse_missing_new_tables(tmp_path, monk
     tables = {t for (t,) in con.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='mart'").fetchall()}
     con.close()
     assert {"insights", "exp_engine_vs_manual"} <= tables
+
+
+def test_cached_reads_refresh_after_a_rebuild(tmp_path, monkeypatch):
+    """The hosted app keeps running across code updates. Cached tables must not outlive a rebuild of the warehouse."""
+    import os
+    import shutil
+
+    import duckdb
+    from streamlit.testing.v1 import AppTest
+
+    build(quiet=True)
+    db = tmp_path / "w.duckdb"
+    shutil.copy(DEFAULT_DB, db)
+    monkeypatch.setattr("src.warehouse.load.DEFAULT_DB", str(db))
+    monkeypatch.setenv("CRM_MODE", "mock")
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    AppTest.from_file(APP, default_timeout=300).run()            # fills the cache from the first build
+    con = duckdb.connect(str(db))                                 # a "new build" changes a table the app reads
+    con.execute("UPDATE mart.kpis SET stalled_merchants = 41")
+    con.close()
+    st_ = os.stat(db)
+    os.utime(db, ns=(st_.st_atime_ns, st_.st_mtime_ns + 10_000_000_000))
+    at = AppTest.from_file(APP, default_timeout=300).run()
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "41" in [m.value for m in at.metric if m.label == "Stalled merchants"]

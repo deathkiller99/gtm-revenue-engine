@@ -89,12 +89,19 @@ def ensure_warehouse() -> str:
 
 
 @st.cache_data
-def q(sql: str) -> pd.DataFrame:
-    con = duckdb.connect(ensure_warehouse(), read_only=True)
+def _q(sql: str, db: str, stamp: int) -> pd.DataFrame:
+    con = duckdb.connect(db, read_only=True)
     try:
         return con.execute(sql).df()
     finally:
         con.close()
+
+
+def q(sql: str) -> pd.DataFrame:
+    """Cached read. The cache key includes the warehouse file's last-modified time, so a rebuild (for example after
+    a code update on the hosted app) never serves tables from the previous build."""
+    db = ensure_warehouse()
+    return _q(sql, db, Path(db).stat().st_mtime_ns)
 
 
 # ---------------------------------------------------------------- page
