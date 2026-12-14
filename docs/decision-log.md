@@ -133,3 +133,28 @@ Each entry records a decision, the options considered, the reason for the choice
 ### D-027 Deviation from the plan: no separate "Workflow C"
 - **Plan said:** three workflows, with follow-up drafts as the third.
 - **Built:** drafts are written inside workflow B's push step, in the same transaction as the task, so a task can never exist without its draft (or the reverse). Two workflows instead of three.
+
+### D-028 Engine versus manual reads diagnosis correctness from the data, and assumes only what it must
+- **Chosen:** For each of today's 40 stalled merchants, whether the engine and the rep log are right is read from the hidden truth (38 and 24 of 40). Only the outcome rates, capacity and timing are assumed (`src/experiments/assumptions.py`).
+- **Why:** An average accuracy applied at random would blur which merchants matter. Reading it per merchant keeps the big merchants that the rep log gets wrong in the picture.
+- **Fairness:** Both arms have the same capacity and the same random draws (common random numbers). Identical policies give exactly zero difference, and a test enforces it.
+- **Trade-off:** It does not credit the engine for faster routing of pricing and risk decisions, so it is conservative on that point. A sensitivity table shows which assumption moves the answer.
+
+### D-029 The message test is reported as "not testable yet", not as a winner
+- **Chosen:** Report the sample size a fair test needs (294 per message for 20% to 30%) and the power at today's size (11% with 20 per message), checked with 2,000 simulated tests.
+- **Why:** Declaring a winner from 20 messages per arm would be wrong about as often as it was right. Saying "we can't learn this yet, here's where we can" is the honest and useful answer.
+- **Primary metric:** blocker cleared within 14 days, not reply rate. Guardrail: opt-outs and complaints.
+
+### D-030 A conflicting rep log is flagged for a person, not overridden (issue 11)
+- **Options:** keep trusting the log; let evidence override the log on conflict; flag the conflict for a person.
+- **Chosen:** flag only. The diagnosis code is unchanged, so the Phase 2 numbers (95%, 40 stalls) still hold.
+- **Why:** In the stress test, with clean logs the flag costs about 2 false alarms out of 147 deals, and overriding would lower accuracy slightly (95% to 93%). With 30% wrong logs, the flag catches about 80% of them. A person confirming is cheap, and no rule silently overrules a rep.
+
+### D-031 The friction report is generated from the warehouse, one finding per team
+- **Chosen:** `src/insights/friction.py` writes `docs/insight-report.md` on every main build. Each finding has an owner, a size and a suggested fix. Any ranking word ("more than any other") is checked against the data before it is written.
+- **Why:** A hand-written report drifts from the numbers. A test fails if the committed report no longer matches the warehouse.
+- **Caveat stated in the report:** the patterns were planted by the generator, so the report proves the method, not the market.
+
+### D-032 The dashboard rebuilds when its warehouse is out of date
+- **Problem:** The hosted dashboard can keep an older warehouse file across a code update. The new tab would then crash on missing tables.
+- **Chosen:** On start, the dashboard checks that every table it needs exists (and the new `log_conflict` column), and rebuilds if not. A test simulates an old warehouse.

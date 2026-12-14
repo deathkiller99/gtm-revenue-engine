@@ -39,13 +39,26 @@ This project builds the engine a merchant growth team would use to:
 
 \* Synthetic data, graded against hidden answers the engine never sees. These figures show that the method works. They are not market results. See [LIMITATIONS](#limitations-and-assumptions).
 
-**The dashboard has seven tabs:**
+**Is it worth it, and what should change? (Phase 4, simulated scenarios, not results)**
+
+| Question | Simulated answer | How it was worked out |
+|---|---|---|
+| Does the engine beat how reps work today? | Over a simulated quarter, with the same team capacity: about **6 more merchants live** (range 1 to 11) and about **AED 1.1M more annual net revenue** (range 0.8M to 1.4M). The edge is biggest when the team is stretched | 1,000 simulated quarters on today's 40 stalled merchants. Which diagnoses are right is read from the data; how often a follow-up works is assumed ([experiment design](docs/experiment-design.md)) |
+| Can we test a better follow-up message? | **Not with 40 merchants.** A fair test needs about 294 merchants per message; at 20 it spots a real lift only 11% of the time. Test on new-lead outreach instead | Standard sample-size maths, checked with 2,000 simulated tests |
+| What if reps log the wrong blocker? | If 30% of logs were wrong, trusting them drops accuracy to 78%. A "check the log" flag catches about 80% of the wrong ones for a person to confirm | 200 simulated runs per error rate |
+| Does the lead score keep working over time? | Better than a coin flip in every quarter tested, and ahead of first come, first served in 4 of 5 | Rebuilt each quarter from earlier leads only |
+| What should other teams fix? | One finding per team with an owner, a size and a fix: for example, **payment gateway merchants take 27 days** to first transaction against 9 for payment links, and **33 deals worth AED 34M a month were lost after approval** | [Friction insight report](docs/insight-report.md), measured on the synthetic data |
+
+In a real company, the simulation above is the business case for a real **holdout test**. For one quarter, the engine routes half the stalled merchants (picked at random), and the other half stay manual. Then the two halves are compared.
+
+**The dashboard has eight tabs:**
 - **Overview**
 - **Funnel & channels**
 - **Activation recovery:** includes a recovery scenario slider, clearly labelled as a *simulated scenario*.
 - **Human escalation queue**
 - **Lead priority:** every scorecard point is shown in the open.
 - **Automation:** what was pushed to the CRM, tasks by owner, and the message drafts with **Approve / Reject** buttons. Labelled as a mock.
+- **Experiments & insights:** engine versus manual, the message-test sample size, the rep-log stress test, the lead score over time and the friction findings per team. Labelled as simulated.
 - **Data quality**
 
 **How the automation works, in plain words.** n8n is a free workflow tool, like a set of "if this, then that" steps on a canvas. It does the scheduling and the branching. The engine's logic stays in Python, behind a small local service that n8n calls. Two workflows (in the `n8n/` folder):
@@ -54,7 +67,7 @@ This project builds the engine a merchant growth team would use to:
 
 **The CRM is a mock by default.** Without any account, tasks and contacts go to a clearly labelled local stand-in. With a free HubSpot account and a service key (HubSpot's current credential for code-to-HubSpot access) in `.env`, the same code writes to HubSpot instead (`CRM_MODE=hubspot`), for a small demo subset only. This was run once against a real free HubSpot account on 2026-12-13: 50 tasks and 50 synthetic contacts were created, and a rerun created none. **WhatsApp is always a mock:** drafts are never sent, and even an approved draft only writes to a local log. The optional AI drafting step is off; drafts come from fixed templates.
 
-**Status:** Phase 3 (n8n automation, mock CRM and HubSpot backend) is built, tested against the mock CRM, and the HubSpot connection has been **run once against a real free HubSpot account** (demo subset, read back through HubSpot's API). Workflow A (new lead) was also run once end to end into HubSpot and the contact was read back with its score fields. Not yet checked: the HubSpot API versions used (HubSpot ends support for v1 to v3 in September 2027). See [docs/issues.md](docs/issues.md). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
+**Status:** Phase 4 (experiments and the friction insight report) is built and tested. Phase 3 (n8n automation, mock CRM and HubSpot backend) is built, tested against the mock CRM, and the HubSpot connection has been **run once against a real free HubSpot account** (demo subset, read back through HubSpot's API). Workflow A (new lead) was also run once end to end into HubSpot and the contact was read back with its score fields. Not yet checked: the HubSpot API versions used (HubSpot ends support for v1 to v3 in September 2027). See [docs/issues.md](docs/issues.md). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
 
 ## The data model, in plain words
 Think of it as the CRM and finance exports a merchant growth team would have:
@@ -90,13 +103,14 @@ A full diagram is added in Phase 5.
 ## Project layout
 | Folder | What lives there |
 |---|---|
-| `docs/` | Spec, decision log, issues list, data rules |
+| `docs/` | Spec, decision log, issues list, data rules, experiment design, friction insight report (generated) |
 | `src/` | Python code: synthetic data generator, warehouse loader, and the engine (`src/engine/`: policy, stalled-activation detector, scorecard, grading) |
 | `sql/` | Warehouse tables (`schema.sql`), cleaning and dedupe (`models/01_staging.sql`), funnel and commercial metrics (`models/02_marts.sql`) |
 | `tests/` | Automated checks that run on every change |
 | `data/` | Generated data and the warehouse file (rebuilt from code, not committed) |
 | `src/automation/` | Phase 3: CRM layer (mock and HubSpot), no-duplicates ledger, message drafts and approval, local engine service for n8n |
-| `dashboard/` | Streamlit dashboard: seven tabs, synthetic-data banner on every page |
+| `src/experiments/`, `src/insights/` | Phase 4: simulations (engine versus manual, message test, rep-log stress test, lead score over time) and the friction report generator |
+| `dashboard/` | Streamlit dashboard: eight tabs, synthetic-data banner on every page |
 | `n8n/` | The two n8n workflows as JSON (no credentials inside) |
 | `scripts/` | `n8n.py`: install, import and start n8n inside the project folder |
 | `tools/n8n/` | Local n8n install (`package.json` only is committed; the downloaded files are git-ignored) |
@@ -139,7 +153,11 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 - **The scorecard is learned from 602 older leads.** Small groups are pulled toward the average, but with more data the points would be steadier.
 - **GMV at stake and the recovery scenario** assume a 65% share of wallet and a 0.5% net margin. Both are assumptions, set in `src/engine/policy.py`.
 - **Stale deals:** the generator never closes stuck deals, so many sit for more than a year. The engine flags them for confirm-or-close (180-day rule) instead of counting them as recoverable.
-- **Incremental GMV** is shown only as a labelled what-if (the recovery slider). A proper engine-versus-manual comparison is a simulated scenario planned for Phase 4.
+- **Engine versus manual is a simulation, not a measurement.** Which diagnoses are right comes from the data, but how often a follow-up gets a merchant live, team capacity and timing are assumptions (`src/experiments/assumptions.py`, explained in `docs/experiment-design.md`). It does not credit the engine for faster routing of pricing and risk decisions, so on that point it is conservative. It ignores the cost of building and running the engine (free tools here, but real teams pay for people's time).
+- **The message test has no real messages.** It shows the sample size a fair test needs. The 20% and 30% clear rates are assumptions.
+- **The rep-log stress test makes logs wrong at random.** Real wrong logs are probably not random (for example, reps may over-log "pricing"), which could make the conflict flag catch more or fewer of them.
+- **The lead-score backtest uses outcomes known today,** which is slightly kinder than a true monthly re-fit. Quarters have 18 to 41 live merchants, so single quarters are noisy.
+- **The friction report rediscovers patterns the generator planted.** It shows the method (a finding, an owner, a size and a fix per team), not facts about a real market. "Stopped processing" means no volume in the last two months of data; a real team would confirm with account managers before calling it churn.
 - **Phase 3 runs on a laptop.** n8n and the engine service only work while this computer is on, and are not monitored. A real deployment needs a hosted scheduler, alerting on failed runs and an owner for the rules.
 - **The CRM is a mock unless a HubSpot key is set.** The HubSpot backend was run once against a free account with a service key (public beta) that had contact and contact-property permissions: the four custom properties, contact upsert by email, and tasks linked to contacts all worked. Only that one run is verified. It was not load-tested and no monitoring exists. HubSpot ends support for its v1 to v3 APIs in September 2027, which this code uses, so a real deployment would need to move to a newer API version.
 - **Only a demo subset goes to a CRM:** all active stalls, the ten largest stale deals and test leads. HubSpot free allows 1,000 contacts and we have 1,500 synthetic leads.
@@ -155,5 +173,5 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 | 1 | Synthetic merchant data and warehouse load | Done |
 | 2 | Funnel, activation recovery, scoring, dashboard (Monday demo slice) | Done |
 | 3 | n8n automation, mock CRM and HubSpot sync | Built; HubSpot run once live (demo subset) |
-| 4 | Experiments and insight report | Planned |
+| 4 | Experiments and insight report | Done (simulated scenarios) |
 | 5 | Packaging: CI, diagram, demo script, write-up | Planned |
