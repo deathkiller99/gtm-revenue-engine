@@ -32,3 +32,6 @@ Thumbs.db
 
 # Local n8n install (rebuilt by npm install)
 tools/n8n/node_modules/
+
+# --- Private notes (owner's interview prep, kept off GitHub) ---
+docs/interview-prep.md

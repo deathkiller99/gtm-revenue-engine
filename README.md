@@ -88,7 +88,7 @@ A full diagram is added in Phase 5.
 ## Project layout
 | Folder | What lives there |
 |---|---|
-| `docs/` | Spec, decision log, issues list, data rules, interview prep |
+| `docs/` | Spec, decision log, issues list, data rules |
 | `src/` | Python code: synthetic data generator, warehouse loader, and the engine (`src/engine/`: policy, stalled-activation detector, scorecard, grading) |
 | `sql/` | Warehouse tables (`schema.sql`), cleaning and dedupe (`models/01_staging.sql`), funnel and commercial metrics (`models/02_marts.sql`) |
 | `tests/` | Automated checks that run on every change |
