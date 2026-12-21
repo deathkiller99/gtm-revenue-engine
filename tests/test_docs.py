@@ -1,7 +1,8 @@
-"""Phase 5: the numbers quoted in the public docs match the warehouse, and every relative link in the docs works.
+"""The numbers quoted in the docs match the warehouse, every relative link works, and the README stays short.
 
 If a rule changes and a figure moves, this test fails and names the document to update, so the
-README, the one-page summary and the demo script can never quietly drift from the data.
+README, the one-page summary and the how-it-works page can never quietly drift from the data.
+The demo script is local only (git-ignored), so it is checked only where it exists.
 """
 import re
 from pathlib import Path
@@ -14,7 +15,9 @@ from src.warehouse.load import DEFAULT_DB
 
 ROOT = Path(__file__).resolve().parents[1]
 README, ONE_PAGER, DEMO = ROOT / "README.md", ROOT / "docs" / "one-pager.md", ROOT / "docs" / "demo-script.md"
-PRIVATE = {"interview-prep.md"}                     # local-only notes, never on GitHub
+HOW = ROOT / "docs" / "how-it-works.md"
+PRIVATE = {"interview-prep.md", "demo-script.md"}   # local-only notes, never on GitHub
+README_MAX_LINES = 90                               # the README is a one-screen front page; detail lives in docs/
 
 
 def pct(x):
@@ -62,6 +65,7 @@ def figures(con):
     return {
         "leads": f"{leads:,}",
         "stalled": f"{stalled} merchants",
+        "stalled_holding": f"{stalled}, holding AED {aed_m(at_stake)}",
         "at_stake": f"AED {aed_m(at_stake)}",
         "at_stake_rounded": f"AED {aed_m(at_stake, 0)}",
         "stale": f"{stale} deals stuck for more than 180 days",
@@ -90,10 +94,12 @@ def figures(con):
 
 
 EXPECTED = {
-    README: ["stalled", "at_stake", "stale", "escalation_queue", "qualified_to_live", "days_to_live", "cost_per_active",
-             "biggest_top30", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "extra_merchants",
-             "merchants_range", "extra_revenue", "revenue_range", "sample_size", "power", "gateway_days", "link_days",
-             "lost_deals", "lost_gmv"],
+    README: ["stalled_holding", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "extra_merchants",
+             "extra_revenue"],
+    HOW: ["stalled", "at_stake", "stale", "escalation_queue", "qualified_to_live", "days_to_live", "cost_per_active",
+          "biggest_top30", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "extra_merchants",
+          "merchants_range", "extra_revenue", "revenue_range", "sample_size", "power", "gateway_days", "link_days",
+          "lost_deals", "lost_gmv"],
     ONE_PAGER: ["at_stake", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "dedupe", "extra_merchants",
                 "merchants_range", "extra_revenue", "revenue_range", "sample_size", "gateway_days", "link_days",
                 "lost_deals", "lost_gmv"],
@@ -104,6 +110,8 @@ EXPECTED = {
 
 @pytest.mark.parametrize("doc", list(EXPECTED), ids=lambda p: p.name)
 def test_quoted_figures_match_the_warehouse(doc, figures):
+    if not doc.exists():
+        pytest.skip(f"{doc.name} is local only")
     text = re.sub(r"\*\*", "", doc.read_text(encoding="utf-8"))          # ignore bold markers inside phrases
     missing = [f"{key} = '{figures[key]}'" for key in EXPECTED[doc] if figures[key] not in text]
     assert not missing, f"{doc.name} no longer quotes the warehouse figure(s): {missing}"
@@ -114,9 +122,14 @@ def test_dedupe_claim_of_no_wrong_merges_is_true(figures):
 
 
 def test_simulated_figures_are_labelled_as_simulated():
-    for doc in EXPECTED:
+    for doc in (d for d in EXPECTED if d.exists()):
         assert "simulat" in doc.read_text(encoding="utf-8").lower(), f"{doc.name} must say the outcome is simulated"
         assert "synthetic" in doc.read_text(encoding="utf-8").lower(), f"{doc.name} must say the data is synthetic"
+
+
+def test_readme_stays_one_screen():
+    lines = len(README.read_text(encoding="utf-8").splitlines())
+    assert lines <= README_MAX_LINES, f"README has {lines} lines; move detail into docs/how-it-works.md"
 
 
 # ---------------------------------------------------------------- links

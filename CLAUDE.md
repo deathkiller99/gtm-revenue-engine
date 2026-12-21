@@ -12,7 +12,7 @@ This is a portfolio project: a merchant acquisition and activation engine for th
 3. **No paid services.** Use free tiers and local tools only. Never call a paid API. Never add a dependency that needs a paid plan. If something needs one, say so and propose a free alternative.
 4. **No secrets in the repo.** Keys go in `.env`, which git ignores. `.env.example` lists the variable names with empty values.
 5. **Do not claim tools that were not used.** Never describe anything as Clay, Snowflake or Salesforce. WhatsApp is a clearly labelled **mock**. Name logic honestly, for example "enrichment step (simulated)".
-6. **Be honest about results.** Every before and after number comes from a simulation. Label it "simulated scenario", never "results". Record every assumption and limitation in the README's LIMITATIONS section.
+6. **Be honest about results.** Every before and after number comes from a simulation. Label it "simulated scenario", never "results". Record every assumption and limitation in `docs/limitations.md`, which the README links to.
 7. **Ask before anything irreversible or costly:**
    - deleting data
    - installing system software (Docker, for example)
@@ -28,7 +28,7 @@ This is a portfolio project: a merchant acquisition and activation engine for th
 
 ## End of every phase
 1. Run the tests (`.venv/Scripts/python -m pytest -q`) and show the output.
-2. Update "What this does, in plain words" in the README, written for a non-technical hiring manager.
+2. Update "What it does, in plain words" in the README and the detail in `docs/how-it-works.md`, written for a non-technical reader. Keep the README to one screen (a test caps it at 90 lines).
 3. Add the key decisions and trade-offs to `docs/decision-log.md`.
 4. Add three likely interview questions, with plain answers, to `docs/interview-prep.md`.
 5. Tell the owner exactly what to do next.
