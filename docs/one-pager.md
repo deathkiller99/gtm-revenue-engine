@@ -35,4 +35,4 @@ Pricing exceptions, risk decisions and expired licences, AED 5–10M merchants, 
 - **Fix the friction:** for example, payment gateway merchants take 27 days to first transaction against 9 for payment links, and 33 deals worth about AED 34M a month were lost after approval.
 - **Run it properly:** a hosted scheduler, alerts on failed runs, and an owner for the rules.
 
-**Limits:** synthetic data with patterns I wrote; a fictional company; outcome figures simulated. Full list in the README.
+**Limits:** synthetic data with patterns I wrote; a fictional company; outcome figures simulated. Full list in [limitations](limitations.md).
