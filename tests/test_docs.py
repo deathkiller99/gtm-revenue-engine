@@ -40,7 +40,10 @@ def one(con, sql):
 @pytest.fixture(scope="module")
 def figures(con):
     """Every figure the public docs quote, formatted the way the docs write it."""
-    leads, stalled, at_stake = one(con, "SELECT leads, stalled_merchants, monthly_gmv_at_stake_aed FROM mart.kpis")
+    leads, stalled, at_stake, stale, q2l, days, cpam = one(con, """
+        SELECT leads, stalled_merchants, monthly_gmv_at_stake_aed, stale_deals, qualified_to_live_mature,
+               median_days_signed_to_live, cost_per_active_merchant FROM mart.kpis""")
+    queue = one(con, "SELECT count(*) FROM mart.escalation_queue")[0]
     ev = dict(con.execute("SELECT metric, value FROM mart.evaluation").fetchall())
     score = dict(con.execute("SELECT method, live_caught_in_top_30pct FROM mart.score_evaluation").fetchall())
     exp = {m: (med, lo, hi) for m, med, lo, hi in con.execute(
@@ -54,18 +57,25 @@ def figures(con):
 
     merchants, revenue = exp["merchants_live"], exp["annual_net_revenue_run_rate_aed"]
     fcfs = next(v for k, v in score.items() if k.startswith("First come"))
+    biggest = next(v for k, v in score.items() if k.startswith("Biggest"))
     engine = next(v for k, v in score.items() if k.startswith("Engine"))
     return {
         "leads": f"{leads:,}",
         "stalled": f"{stalled} merchants",
         "at_stake": f"AED {aed_m(at_stake)}",
         "at_stake_rounded": f"AED {aed_m(at_stake, 0)}",
+        "stale": f"{stale} deals stuck for more than 180 days",
+        "escalation_queue": f"{queue} decisions waiting for a person",
+        "qualified_to_live": f"qualified → live {pct(q2l)}",
+        "days_to_live": f"{days:.0f} days from signature to first transaction",          # as the dashboard rounds it
+        "cost_per_active": f"AED {cpam:,.0f} cost per active merchant",
         "engine_accuracy": pct(ev["engine_blocker_accuracy"]),
         "rep_accuracy": pct(ev["rep_log_only_accuracy"]),
         "dedupe": f"{int(ev['duplicates_found_correctly'])} of {int(ev['duplicates_found_correctly'] + ev['duplicates_missed'])}",
         "false_merges": int(ev["false_merges"]),
         "score_top30": pct(engine),
         "fcfs_top30": pct(fcfs),
+        "biggest_top30": f"{pct(biggest)} biggest merchant first",
         "extra_merchants": f"{merchants[0]:.0f} more merchants",
         "merchants_range": f"{merchants[1]:.0f} to {merchants[2]:.0f}",
         "extra_revenue": f"AED {aed_m(revenue[0])}",
@@ -80,7 +90,8 @@ def figures(con):
 
 
 EXPECTED = {
-    README: ["stalled", "at_stake", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "extra_merchants",
+    README: ["stalled", "at_stake", "stale", "escalation_queue", "qualified_to_live", "days_to_live", "cost_per_active",
+             "biggest_top30", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "extra_merchants",
              "merchants_range", "extra_revenue", "revenue_range", "sample_size", "power", "gateway_days", "link_days",
              "lost_deals", "lost_gmv"],
     ONE_PAGER: ["at_stake", "engine_accuracy", "rep_accuracy", "score_top30", "fcfs_top30", "dedupe", "extra_merchants",

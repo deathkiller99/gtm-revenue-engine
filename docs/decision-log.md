@@ -158,3 +158,13 @@ Each entry records a decision, the options considered, the reason for the choice
 ### D-032 The dashboard rebuilds when its warehouse is out of date
 - **Problem:** The hosted dashboard can keep an older warehouse file across a code update. The new tab would then crash on missing tables.
 - **Chosen:** On start, the dashboard checks that every table it needs exists (and the new `log_conflict` column), and rebuilds if not. A test simulates an old warehouse.
+
+### D-033 Reboot the hosted dashboard after a code update
+- **Problem:** After the Phase 4 push, the live dashboard showed an error on one tab. Streamlit Community Cloud reloads `app.py` on a push but keeps the engine modules it had already loaded, so new dashboard code ran against old engine code.
+- **Chosen:** After every push that changes engine code, reboot the app (*Manage app*, then *Reboot app*). The step is in the README and in [architecture](architecture.md#keeping-the-hosted-dashboard-current). The dashboard's data cache is also keyed to the warehouse file's timestamp, so a rebuild is never hidden by old cached numbers.
+- **Trade-off:** It is a manual step. A real deployment would restart the service on every release automatically; that is not available on the free tier.
+
+### D-034 Diagrams in Mermaid; a public demo script separate from private interview notes
+- **Diagrams:** Mermaid is plain text that GitHub draws automatically. The diagrams live next to the code, change in the same commit as the code, and need no paid drawing tool. An image would drift silently. The n8n workflow diagrams are drawn from the workflow files, so they don't need the owner's n8n login.
+- **Demo script:** `docs/demo-script.md` is public and uses only the live dashboard, so it works on any laptop with no setup. Personal interview notes stay in `docs/interview-prep.md`, which git ignores.
+- **Guard against drift:** `tests/test_docs.py` recomputes every figure quoted in the README, the one-page summary and the demo script from the warehouse, and checks every relative link. A changed rule that moves a number fails the test and names the document to update.
