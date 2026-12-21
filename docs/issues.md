@@ -26,3 +26,4 @@ A running list of what is done and what is honestly still open.
 | 20 | Phase 5: architecture diagram, one-page summary, two-minute demo script, README front page | 5 | Done 2026-12-21 |
 | 21 | Phase 5: a test keeps the figures quoted in the docs equal to the warehouse, and checks every relative link (D-034) | 5 | Done 2026-12-21 |
 | 22 | The hosted dashboard needs a manual reboot after a push that changes engine code (D-033) | 5 | Open (documented; a free-tier limit) |
+| 23 | One-screen README; detail moved to docs/how-it-works.md and docs/limitations.md; demo script kept local only (D-035) | 5 | Done 2026-12-21 |
