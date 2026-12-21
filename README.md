@@ -1,9 +1,40 @@
 # GTM Revenue Engine: merchant acquisition and activation for a payments company
 
+[![tests](https://github.com/deathkiller99/meridune-gtm-revenue-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/deathkiller99/meridune-gtm-revenue-engine/actions/workflows/tests.yml)
+
 > **Independent portfolio project.** It is not affiliated with, endorsed by or based on any real company. "**Meridune Payments**" is a fictional card acquirer.
 > **All data is synthetic.** No real merchants, people, emails or phone numbers are used.
 
-**Live dashboard:** https://meridune-gtm-revenue-engine.streamlit.app/ (free hosting, so it may take about a minute to wake up. The hosted copy uses the mock CRM only; nothing it does reaches a real CRM.)
+## The 5-minute tour
+A payments company earns nothing from a signed merchant until that merchant **processes its first card payment**, and many deals stall before that. This project builds the engine a merchant growth team would use: it finds the stuck merchants, works out why, sends each one to the right person, ranks new leads, and measures what that is worth.
+
+| Start here | What it is |
+|---|---|
+| **[Live dashboard](https://meridune-gtm-revenue-engine.streamlit.app/)** | Click through it, nothing to install (free hosting: the first visit takes about a minute to wake up; it uses the mock CRM only) |
+| **[One-page write-up](docs/one-pager.md)** | The problem, what was built, the impact, and where people decide |
+| **[Two-minute demo script](docs/demo-script.md)** | A timed walk through the dashboard |
+| [Architecture](docs/architecture.md) · [Friction report](docs/insight-report.md) · [Experiment design](docs/experiment-design.md) · [Decision log](docs/decision-log.md) | The detail behind it |
+
+```mermaid
+flowchart TB
+  A["<b>1 · Lead sources</b> (synthetic)<br/>inbound · outbound · partner referral · sector campaigns"]
+  B["<b>2 · Warehouse</b> (DuckDB)<br/>raw as received → cleaned and deduplicated → funnel metrics"]
+  C["<b>3 · Engine</b> (Python + SQL)<br/>finds stuck merchants and why · scores new leads · escalation rules"]
+  D["<b>Dashboard</b> for managers<br/>funnel, stuck merchants, lead priority,<br/>simulated experiments"]
+  E["<b>n8n automation</b><br/>A: when a new lead arrives<br/>B: every morning at 07:00"]
+  F["<b>Friction report</b><br/>for Product, Risk, Onboarding, Ops"]
+  G["<b>CRM tasks</b> in each owner's queue<br/>(mock, or a free HubSpot account)"]
+  H["<b>Message drafts</b><br/>(WhatsApp mock, never sent)"]
+  P{{"<b>People decide</b><br/>pricing · risk · AED 5–10M merchants<br/>unclear cases · every message"}}
+  A --> B --> C
+  C --> D
+  C --> E
+  C --> F
+  E --> G
+  E --> H
+  C -. "decisions the engine must not make" .-> P
+  H -. "approve or reject" .-> P
+```
 
 ## What this does, in plain words
 *(This section is written for a hiring manager who does not code. It grows at the end of every phase.)*
@@ -67,7 +98,7 @@ In a real company, the simulation above is the business case for a real **holdou
 
 **The CRM is a mock by default.** Without any account, tasks and contacts go to a clearly labelled local stand-in. With a free HubSpot account and a service key (HubSpot's current credential for code-to-HubSpot access) in `.env`, the same code writes to HubSpot instead (`CRM_MODE=hubspot`), for a small demo subset only. This was run once against a real free HubSpot account on 2026-12-13: 50 tasks and 50 synthetic contacts were created, and a rerun created none. **WhatsApp is always a mock:** drafts are never sent, and even an approved draft only writes to a local log. The optional AI drafting step is off; drafts come from fixed templates.
 
-**Status:** Phase 4 (experiments and the friction insight report) is built and tested. Phase 3 (n8n automation, mock CRM and HubSpot backend) is built, tested against the mock CRM, and the HubSpot connection has been **run once against a real free HubSpot account** (demo subset, read back through HubSpot's API). Workflow A (new lead) was also run once end to end into HubSpot and the contact was read back with its score fields. Not yet checked: the HubSpot API versions used (HubSpot ends support for v1 to v3 in September 2027). See [docs/issues.md](docs/issues.md). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
+**Status:** All five phases are complete. Phase 5 packaged the project: the diagram, a one-page write-up and a two-minute demo script. Phase 4 (experiments and the friction insight report) is built and tested. Phase 3 (n8n automation, mock CRM and HubSpot backend) is built, tested against the mock CRM, and the HubSpot connection has been **run once against a real free HubSpot account** (demo subset, read back through HubSpot's API). Workflow A (new lead) was also run once end to end into HubSpot and the contact was read back with its score fields. Not yet checked: the HubSpot API versions used (HubSpot ends support for v1 to v3 in September 2027). See [docs/issues.md](docs/issues.md). Phase 2 (funnel, activation recovery, scoring, dashboard) is complete. See [docs/spec.md](docs/spec.md).
 
 ## The data model, in plain words
 Think of it as the CRM and finance exports a merchant growth team would have:
@@ -85,25 +116,13 @@ Think of it as the CRM and finance exports a merchant growth team would have:
 | **Truth** *(hidden)* | merchant | The real blocker and which leads are duplicates. Used **only to grade** the engine later, never as an input |
 | **Rejected rows / load audit** | broken row / load | Quarantined rows with the reason, and proof that the row counts reconcile |
 
-## Architecture (overview)
-```
-Lead sources ──> Intake & validation ──> Dedupe ──> Enrichment (simulated) ──> Scoring + next best action
- (inbound, outbound,                                                                   │
-  partner, campaign)                                                                   ▼
-                                                                         CRM (HubSpot free plan)
-                                                                                       │
- Lifecycle: lead → qualified → approved → signed → integrated → live → repeat processing
-                                   │            │             │
-                                   └── Stalled activation detector ──> action / handoff / human escalation
-                                                                                       │
-                     Warehouse (DuckDB) ──> Dashboard (Streamlit) ──> Insight report to Product / Risk / Ops
-```
-A full diagram is added in Phase 5.
+## Architecture
+The diagram at the top shows the whole system. [docs/architecture.md](docs/architecture.md) adds the two n8n workflows step by step, what each part would be in a real company, and every point where a person decides.
 
 ## Project layout
 | Folder | What lives there |
 |---|---|
-| `docs/` | Spec, decision log, issues list, data rules, experiment design, friction insight report (generated) |
+| `docs/` | One-page write-up, demo script, architecture, spec, decision log, issues list, data rules, experiment design, friction insight report (generated) |
 | `src/` | Python code: synthetic data generator, warehouse loader, and the engine (`src/engine/`: policy, stalled-activation detector, scorecard, grading) |
 | `sql/` | Warehouse tables (`schema.sql`), cleaning and dedupe (`models/01_staging.sql`), funnel and commercial metrics (`models/02_marts.sql`) |
 | `tests/` | Automated checks that run on every change |
@@ -137,6 +156,8 @@ Then in n8n open workflow **B** and click *Execute workflow*, or run `.venv\Scri
 
 Shortcut: `python -m src.pipeline --fresh` regenerates the data and rebuilds everything in one step. The dashboard also builds the data on first launch if it is missing.
 The same commands run automatically on GitHub for every change (`.github/workflows/tests.yml`).
+
+**Hosted dashboard:** after pushing a code update, reboot the app on Streamlit Community Cloud (*Manage app*, then *Reboot app*). The hosting reloads the dashboard file but keeps the engine code it already loaded, so without a reboot it can rebuild tables with the old engine (D-033).
 
 ## LIMITATIONS and assumptions
 - All merchants, contacts and transactions are **synthetic**. Patterns in the data come from rules written into the generator (see `docs/data-generation-rules.md`), so any analysis partly "rediscovers" those rules.
@@ -174,4 +195,4 @@ The same commands run automatically on GitHub for every change (`.github/workflo
 | 2 | Funnel, activation recovery, scoring, dashboard (Monday demo slice) | Done |
 | 3 | n8n automation, mock CRM and HubSpot sync | Built; HubSpot run once live (demo subset) |
 | 4 | Experiments and insight report | Done (simulated scenarios) |
-| 5 | Packaging: CI, diagram, demo script, write-up | Planned |
+| 5 | Packaging: CI, diagram, demo script, write-up | Done |
